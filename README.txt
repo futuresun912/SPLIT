@@ -1,13 +1,9 @@
-This is the MATLAB code for the following paper: 
+SPLIT, IJCAI 2019
+Multiplicative Sparse Feature Decomposition for Efficient Multi-View Multi-Task Learning
+https://doi.org/10.24963/ijcai.2019/486
 
-Multiplicative Feature Decomposition for Multi-View Multi-Task Sparse Learning. 
-A submission to the 28th International Joint Conference on Artificial Intelligence. 
+See README.md for training, prediction and solver options.
+See BENCHMARKS.md for real datasets and paired comparisons.
 
-
-
-Please run 'demo.m' to demonstrate the multiplicative decomposition by SPLIT on a synthetic dataset.
-
-Please run 'demo_exp.m' to show how SPLIT performs on a multi-view multi-task dataset.
-
-For more information on SPLIT, please type 'help SPLIT_train' or 'help SPLIT_test' under MATLAB prompt.
-
+Run test_SPLIT to check the implementation, demo_exp to evaluate synthetic
+classification, or demo to visualize the learned factors on synthetic data.

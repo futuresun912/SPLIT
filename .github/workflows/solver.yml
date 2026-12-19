@@ -1,0 +1,83 @@
+name: SPLIT solver checks
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths-ignore: ['**.md', '**.txt', '**.csv']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  octave:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install GNU Octave
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends octave
+      - name: Run tests and compare with the original release
+        run: |
+          mkdir -p "$RUNNER_TEMP/original"
+          git archive ee287757f9848b419e7ab8a65cc59ba5fa4f7360 | tar -x -C "$RUNNER_TEMP/original"
+          octave --no-gui --quiet --eval "test_SPLIT; benchmark_SPLIT(fullfile(getenv('RUNNER_TEMP'),'original')); demo_exp; assert(all(isfinite(all_res(:))))"
+
+  matlab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      REAL_DATA: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2026b
+      - name: Extract original release
+        run: |
+          mkdir -p "$RUNNER_TEMP/original"
+          git archive ee287757f9848b419e7ab8a65cc59ba5fa4f7360 | tar -x -C "$RUNNER_TEMP/original"
+      - name: Run tests and benchmark in MATLAB
+        uses: matlab-actions/run-command@v3
+        with:
+          startup-options: -singleCompThread
+          command: disp(version); test_SPLIT; benchmark_SPLIT(fullfile(getenv('RUNNER_TEMP'),'original')); demo_exp; assert(all(isfinite(all_res(:))))
+      - name: Fetch pinned public benchmarks
+        if: env.REAL_DATA == 'true'
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://raw.githubusercontent.com/futuresun912/MLC_Matlab/23b28c2d93fed9125a1b094b3b4b9cbf27f15795/data
+          curl -fsSL --retry 2 "$base/emotions.mat" -o emotions.mat
+          curl -fsSL --retry 2 "$base/yeast.mat" -o yeast.mat
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/Jeaninezpp/SMVSC/30885d612ca9368c54d910875b841ddafd2b3af2/Caltech101-20.mat -o Caltech101-20.mat
+          echo '54f72a7926be5953ac2bc51c5e77912069f677a6e7f0b37e3afd9d7ffd119ab1  emotions.mat' | sha256sum -c -
+          echo '63dbee5a121de2dfc6f69aa47cf9a21f54fa466883da2e7280506aedc8c0a312  yeast.mat' | sha256sum -c -
+          echo '5082417b3499a0d5c7aedb781c5ae4b20345015b272a8080f6a2bf099336ce09  Caltech101-20.mat' | sha256sum -c -
+          if curl -fsSL --max-time 120 'https://drive.usercontent.google.com/download?id=0B6PIPLNXk0o1Z18zYzQ3YjZkZnc&export=download&confirm=t' -o FOX.zip &&
+              echo 'cb46b2a068d4e97600763cdb110b71442bdee54331a7caabc9f749f2fd4b3b2c  FOX.zip' | sha256sum -c -; then
+            unzip -q FOX.zip FOX_ImageFeatureNormalizedMat.mat FOX_TFIDF_Normalized.mat FOX_LabelMat.mat
+          else
+            echo '::warning::FOX archive unavailable or checksum mismatch. Skipping FOX.'
+          fi
+      - name: Evaluate prediction on real data
+        if: env.REAL_DATA == 'true'
+        uses: matlab-actions/run-command@v3
+        with:
+          startup-options: -singleCompThread
+          command: >-
+            d = getenv('RUNNER_TEMP');
+            benchmark_prediction('emotions',d,201:205,500,false,.3,true);
+            benchmark_prediction('yeast',d,201:205,500,false,.3,true);
+            if isfile(fullfile(d,'FOX_LabelMat.mat')), benchmark_prediction('fox',d,201:205,500,false,.3,true); end;
+            benchmark_prediction('caltech',d,201:205,500,false,.3,true);

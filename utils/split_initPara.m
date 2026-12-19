@@ -9,6 +9,9 @@ else
 end
 
 %% For selected learner
+opts = struct();
+opts.flagA   = false;    % SPLIT1 (L1). Set true for SPLIT2 (squared L2).
+opts.flagB   = true;     % squared L2 for both published variants
 opts.flagRC  = flagRC;   % classification (true) or regression (false)
 opts.lambda1 = 10^0;     % regularization parameter for A
 opts.lambda2 = 10^0;     % regularization parameter for B

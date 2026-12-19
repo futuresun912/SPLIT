@@ -1,7 +1,7 @@
 % This is a demo program for the following paper: 
 % 
-% Multiplicative Feature Decomposition for Multi-View Multi-Task Sparse Learning. 
-% A submission to the 28th International Joint Conference on Artificial Intelligence. 
+% Multiplicative Sparse Feature Decomposition for Efficient Multi-View Multi-Task Learning
+% IJCAI 2019, https://doi.org/10.24963/ijcai.2019/486
 %
 % The program demonstrates the multiplicative feature decomposition of SPLIT on the synthetic dataset.
 %
@@ -11,9 +11,12 @@ rng('default')
 addpath('utils');
 
 %% Set a designed or random pattern for the weight matrix
+flagRC = false;         % regression for weight recovery
+para = struct();
 flag_design  = true;    % designed (true) or random (false)
 
 %% Set parameters
+opts = struct();
 opts.lambda1 = 10^1;    % regularizaiton paramter \lambda_1
 opts.lambda2 = 10^3;    % regularizaiton paramter \lambda_2
 opts.eta     = 10^4;    % regularizaiton paramter \eta 
@@ -38,8 +41,12 @@ para.vaRt = 0.0;        % Ratio of validation set
 para.pctL = 1.0;        % Ratio of labeled data in the training set
 [Dtr,~,~] = splitData(data,target,para);  
 
-%% Traingthe weight matrix of SPLIT
+%% Train the weight matrix of SPLIT
 [Ta,STATS] = SPLIT_train(Dtr.Xl,Dtr.Y,opts);
 
 %% Illustrate results
-split_showRes;
+if exist('OCTAVE_VERSION','builtin') && isempty(available_graphics_toolkits())
+    fprintf('No graphics toolkit available. The fitted matrices are in STATS.\n');
+else
+    split_showRes;
+end

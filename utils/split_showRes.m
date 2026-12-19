@@ -1,5 +1,3 @@
-close all
-
 %% Save figures or not
 flag_save = false;
 
@@ -90,7 +88,11 @@ image(Tg_img')
 a = get(gca,'xticklabel');
 set(gca,'xticklabel',a,'fontsize',tick_size);
 ylabel('$\Theta^{\ast\top}$','interpreter','latex','fontsize',label_size);
-suptitle('Designed weight matrices');
+if exist('sgtitle','file')
+    sgtitle('Designed weight matrices');
+else
+    set(fig1,'Name','Designed weight matrices','NumberTitle','off');
+end
 
 %% Designed patterns of weight matrices 
 fig2 = figure;
@@ -119,7 +121,11 @@ image(T_img')
 a = get(gca,'xticklabel');
 set(gca,'xticklabel',a,'fontsize',tick_size);
 ylabel('$\Theta^{\top}$','interpreter','latex','fontsize',label_size);
-suptitle('Learned weight matrices');
+if exist('sgtitle','file')
+    sgtitle('Learned weight matrices');
+else
+    set(fig2,'Name','Learned weight matrices','NumberTitle','off');
+end
 
 %% Save the figures 
 if flag_save
