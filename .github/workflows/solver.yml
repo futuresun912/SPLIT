@@ -3,6 +3,7 @@ on:
   push:
     branches: [master]
   pull_request:
+    paths-ignore: ['**.md', '**.txt', '**.csv']
   workflow_dispatch:
 
 permissions:
@@ -34,7 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      REAL_DATA: ${{ github.event_name == 'workflow_dispatch' || (github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository) }}
+      REAL_DATA: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -76,7 +77,7 @@ jobs:
           startup-options: -singleCompThread
           command: >-
             d = getenv('RUNNER_TEMP');
-            benchmark_prediction('emotions',d);
-            benchmark_prediction('yeast',d);
-            if isfile(fullfile(d,'FOX_LabelMat.mat')), benchmark_prediction('fox',d); end
-            benchmark_prediction('caltech',d);
+            benchmark_prediction('emotions',d,201:205,500,false,.3,true);
+            benchmark_prediction('yeast',d,201:205,500,false,.3,true);
+            if isfile(fullfile(d,'FOX_LabelMat.mat')), benchmark_prediction('fox',d,201:205,500,false,.3,true); end;
+            benchmark_prediction('caltech',d,201:205,500,false,.3,true);
