@@ -6,10 +6,13 @@ W = STATS.W;
 H = STATS.H;
 Bg = para.B;
 numK = para.numK;
-order = [];
-for k = 1 : numK
-    [~,j] = max(B' * Bg(:,k));
-    order = cat(1,order,j);
+% Each learned topic may appear only once. A permutation preserves W*H.
+similarity = B' * Bg;
+order = zeros(1,numK);
+for k = 1:numK
+    [~,j] = max(similarity(:,k));
+    order(k) = j;
+    similarity(j,:) = -Inf;
 end
     
 STATS.A = A(:,order);
