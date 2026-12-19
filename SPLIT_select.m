@@ -4,6 +4,8 @@ function [model,report,controls] = SPLIT_select(X,Y,Xval,Yval,opts)
 % with labels -1 or +1. No test input is accepted. Shuffle training rows
 % jointly before calling if the examples are ordered by label or time.
 % opts.mode = 'classic' (4 fits), 'basic' (6), 'no_rbf' (9) or 'full' (12).
+% opts.solver = 'auto' (default) or 'release' for the same grid using
+% only the classic factor updates, including on the transformed views.
 % opts.calibration = 'accuracy', 'macroF1' or 'none' sets the final cut
 % after model selection. See README.md for the grid and diagnostic controls.
 if nargin < 5, opts = struct(); end
@@ -11,6 +13,10 @@ if ~isfield(opts,'seed'), opts.seed = 201; end
 if ~isfield(opts,'nIter'), opts.nIter = 500; end
 if ~isfield(opts,'absTol'), opts.absTol = 1e-5; end
 if ~isfield(opts,'mode'), opts.mode = 'full'; end
+if ~isfield(opts,'solver'), opts.solver = 'auto'; end
+if ~any(strcmp(opts.solver,{'auto','release'}))
+    error('SPLIT:Solver','Choose auto or release.');
+end
 if ~isfield(opts,'calibration'), opts.calibration = 'accuracy'; end
 switch opts.mode
     case 'classic', n = 4;
@@ -54,7 +60,8 @@ for i = 1:n
     if i > 2, K = max(1,min([K T size(Dval,2)])); end
     par = struct('lambda1',1,'lambda2',lambda2(i),'eta',eta(i),'numK',K, ...
         'flagA',powers(i)==2,'flagB',true,'flagRho','line','dbFlag',false, ...
-        'nIter',opts.nIter,'absTol',opts.absTol,'shared',true,'balance',i>=5);
+        'nIter',opts.nIter,'absTol',opts.absTol,'shared',true, ...
+        'balance',i>=5 && strcmp(opts.solver,'auto'));
     rng(opts.seed,'twister');
     [theta,st] = SPLIT_train(repmat(Z,T,1),targets,par);
     scores = bsxfun(@plus,Dval*theta,offset);

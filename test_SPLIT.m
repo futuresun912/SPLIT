@@ -126,6 +126,11 @@ near([a c],[r(best).validationAUC r(best).validationAccuracy]);
 [~,~,d] = split_metrics(Yv,scores,b.full_f1.threshold);
 [~,c0,uncal] = split_metrics(Yv,scores,0);
 assert(d.macroF1 >= uncal.macroF1 && c >= c0-1e-12);
+opts.solver = 'release';
+[~,reference] = SPLIT_select(L,Y,V,Yv,opts);
+assert(numel(reference) == 12 && ~any(arrayfun(@(x) x.params.balance,reference)));
+near([reference(1:4).validationAUC],[r(1:4).validationAUC]);
+opts.solver = 'auto';
 modes = {'classic','basic','no_rbf'};
 limits = [4 6 9];
 for j = 1:numel(modes)

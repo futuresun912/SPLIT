@@ -1,14 +1,16 @@
-function result = benchmark_prediction(name,folder,seeds,nIter,external,fraction)
+function result = benchmark_prediction(name,folder,seeds,nIter,external,fraction,compareRelease)
 %BENCHMARK_PREDICTION Paired comparisons on aligned multi-view data.
 % Example: r = benchmark_prediction('emotions','data',201:205);
 % Each task uses the same training groups (10%, 20% or 30%), validation
 % groups (20%) and test groups (20%). Remaining groups are unused.
 % For object or object-all, pass true as the fifth argument to also score
 % official Test data. Scores are indexed by seed, method, then metric.
+% Set compareRelease=true to repeat the entire grid with release updates.
 if nargin < 3, seeds = 201:205; end
 if nargin < 4, nIter = 500; end
 if nargin < 5, external = false; end
 if nargin < 6, fraction = .3; end
+if nargin < 7, compareRelease = false; end
 if ~isscalar(fraction) || ~ismember(fraction,[.1 .2 .3])
     error('SPLIT:Fraction','Use .1, .2 or .3.');
 end
@@ -38,6 +40,7 @@ if external
 end
 methods = {'split1','split2','released_grid','released_cal','basic', ...
            'no_rbf','features','full_zero','full','full_f1'};
+if compareRelease, methods{end+1} = 'matched'; end
 metrics = {'AUC','accuracy','macroF1','exactMatch'};
 result = struct('methods',{methods},'metrics',{metrics},'seeds',seeds,'fraction',fraction);
 result.scores = zeros(numel(seeds),numel(methods),numel(metrics));
@@ -56,10 +59,15 @@ for k = 1:numel(seeds)
     v = idx(r > edges(2) & r <= edges(3));
     t = idx(r > edges(3));
     result.split{k} = struct('train',tr,'validation',v,'test',t);
-    [m,report,c] = SPLIT_select(rows(X,tr),Y(tr,:),rows(X,v),Y(v,:), ...
-        struct('seed',seeds(k),'nIter',nIter));
+    options = struct('seed',seeds(k),'nIter',nIter);
+    [m,report,c] = SPLIT_select(rows(X,tr),Y(tr,:),rows(X,v),Y(v,:),options);
     result.report{k} = report;
     c.full = m;
+    if compareRelease
+        options.solver = 'release';
+        [c.matched,result.releaseReport{k}] = SPLIT_select( ...
+            rows(X,tr),Y(tr,:),rows(X,v),Y(v,:),options);
+    end
     Xt = rows(X,t);
     % Controls with different thresholds can share raw scores.
     scores = cell(1,numel(report));
@@ -68,6 +76,11 @@ for k = 1:numel(seeds)
         f = c.(methods{j});
         i = f.index;
         result.index(k,j) = i;
+        if strcmp(methods{j},'matched')
+            % The same grid index can now refer to different factors.
+            report = result.releaseReport{k};
+            scores{i} = [];
+        end
         if isempty(scores{i})
             [~,scores{i}] = SPLIT_predict(f,Xt);
             if external, [~,official{i}] = SPLIT_predict(f,Xe); end
