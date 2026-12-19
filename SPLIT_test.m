@@ -4,7 +4,7 @@ function [Ypre,Yout] = SPLIT_test(X,Ta,opts)
 %       Input:
 %           Xte     T x V data cell, each entry denotes a testing data matrix of a specific task-view
 %           Ta      d x T weight matrix, each column is a weight vector for a specific task
-%           opts    parameters of AGILE
+%           opts    parameters of SPLIT
 %
 %       Output
 %           Yout    T x 1 output cell of prediction scores
