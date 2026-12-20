@@ -260,7 +260,7 @@ if data.limited, record.reusedSteps = double(reuse)*st.iterations; end
         else
             scores = bsxfun(@plus,data.design*w,data.offset);
         end
-        cut = calibrate(scores,data.truth,data.mu);
+        cut = split_calibrate(data.truth,scores,data.mu);
         [auc,acc] = split_metrics(data.truth,scores,cut);
         quality = acc;
         if isfinite(auc), quality = quality+auc; end
@@ -288,18 +288,6 @@ if data.limited, record.reusedSteps = double(reuse)*st.iterations; end
         end
         stop = patience>0 && stale>=patience && (~data.limited || trace(best).eligible);
     end
-end
-
-function cut = calibrate(s,y,mu)
-% Match the selector's accuracy rule. A tie keeps the first cut.
-rules = [[0;-.1;.1;-.25;.25;-.5;.5;-.75;.75]*std(s,0,1); ...
-         [.2;.4;.6;.8;1]*mu];
-counts = zeros(size(rules,1),1);
-for k = 1:numel(counts)
-    counts(k) = nnz(bsxfun(@ge,s,rules(k,:))==(y>0));
-end
-[~,index] = max(counts);
-cut = rules(index,:);
 end
 
 function o = options(o,seed,interval,cap)

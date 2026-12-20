@@ -24,7 +24,7 @@ function [Ta,STATS] = SPLIT_train(X,Y,opts)
 % final solution once. At requested, nonterminal iterations, the optional
 % callback opts.stopFcn(theta,iter) must return a logical scalar. Returning
 % true ends the fit immediately with STATS.status set to 'validation'.
-% A three-argument callback also receives a struct containing the A and B
+% A three-argument callback also receives a struct containing the A, B and H
 % factors of that checkpoint, including any zero-block reactivation.
 cpu = cputime;
 wall = tic;
@@ -240,7 +240,7 @@ for iter = 1:opts.nIter
         theta = (A.*B(group,:))*H;
         if hasStop
             if nargin(opts.stopFcn)==3
-                stop = opts.stopFcn(theta,iter,struct('A',A,'B',B));
+                stop = opts.stopFcn(theta,iter,struct('A',A,'B',B,'H',H));
             else
                 stop = opts.stopFcn(theta,iter);
             end

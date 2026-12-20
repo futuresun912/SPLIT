@@ -71,7 +71,7 @@ for i = 1:n
     [theta,st] = SPLIT_train(repmat(Z,T,1),targets,par);
     scores = bsxfun(@plus,Dval*theta,offset);
     [auc,acc0] = split_metrics(Yval,scores);
-    [cut,cutF1,acc] = calibrate(Yval,scores,mu);
+    [cut,cutF1,acc] = split_calibrate(Yval,scores,mu);
     % Undefined AUC contributes equally to all candidates.
     quality(i) = acc;
     raw(i) = acc0;
@@ -126,22 +126,4 @@ end
 
 function m = zeroCut(m)
 m.threshold = 0;
-end
-
-function [cut,cutF1,acc] = calibrate(Y,S,mu)
-% Select one rule across tasks, with a zero-threshold tie break.
-cuts = [[0;-.1;.1;-.25;.25;-.5;.5;-.75;.75]*std(S,0,1); [.2;.4;.6;.8;1]*mu];
-truth = Y>0;
-counts = sum(truth,1);
-a = zeros(size(cuts,1),1);
-f = a;
-for j = 1:size(cuts,1)
-    pred = bsxfun(@ge,S,cuts(j,:));
-    a(j) = mean(pred(:)==truth(:));
-    f(j) = mean(2*sum(pred & truth,1)./max(1,counts+sum(pred,1)));
-end
-[acc,i] = max(a);
-[~,j] = max(f);
-cut = cuts(i,:);
-cutF1 = cuts(j,:);
 end

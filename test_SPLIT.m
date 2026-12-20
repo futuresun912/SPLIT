@@ -15,6 +15,7 @@ test_numeric_inputs;
 test_legacy_metrics;
 check_SPLIT_claims(0);
 checkSparse(trials);
+checkPerformance;
 end
 
 function checkSparse(trials)
@@ -92,4 +93,50 @@ catch
     return
 end
 error('test:ExpectedError','Invalid input was accepted.');
+end
+
+function checkPerformance()
+% Verify the fitted factors and validation scores at the retained checkpoint.
+n = (1:48)';
+views = @(i) {[sin(n(i)),cos(n(i))],[mod(n(i),9),ones(numel(i),1)]};
+Y = 2*double([sin(n)>0,mod(n,9)>3])-1;
+L = views(1:30);
+V = views(31:48);
+Yv = Y(31:48,:);
+[m,r,b] = SPLIT_performance(L,Y(1:30,:),V,Yv);
+[~,best] = max([r.trace.score]);
+assert(best==r.selected && r.trace(r.reference).limit==256);
+assert(r.totalSteps==sum([r.trace(~strcmp({r.trace.status},'checkpoint')).iteration]));
+for j = [r.selected r.reference]
+    candidate = m;
+    if j==r.reference, candidate = b; end
+    row = r.trace(j);
+    assert(row.iteration==candidate.iteration);
+    assert(~candidate.params.flagA && candidate.params.balance);
+    assert(~isfield(candidate.params,'stopFcn') && ~isfield(candidate,'columns'));
+    z = split_map(V,candidate.map);
+    widths = cellfun('size',z,2);
+    groups = repelem(1:numel(z),widths);
+    theta = (candidate.A.*candidate.B(groups,:))*candidate.H;
+    assert(norm(theta-candidate.theta,'fro')<1e-10);
+    [~,s] = SPLIT_predict(candidate,V);
+    [auc,acc] = split_metrics(Yv,s,candidate.threshold);
+    assert(auc==row.auc && acc==row.acc);
+    rows = 1:size(theta,1);
+    if row.limit==0, rows = setdiff(rows,cumsum(widths)); end
+    assert(row.rows==numel(rows) && row.activeRows==nnz(any(theta(rows,:),2)));
+    assert(row.activeA==nnz(candidate.A(rows,:)) && row.activeB==nnz(candidate.B));
+end
+% The frozen limit applies at inference even when the sample count changes.
+[z,map] = split_map(L,'unit',13);
+assert(all(cellfun('size',z,2)==13));
+assert(all(cellfun('size',split_map(V,map),2)==13));
+mustFail(@() split_map(L,'unit',0));
+mustFail(@() split_map(L,'basic',2));
+mustFail(@() split_map(V,map,13));
+mustFail(@() SPLIT_performance(L,Y(1:30,:),V,Yv(:,1)));
+mustFail(@() SPLIT_performance(L,Y(1:30,:),V,Yv*0));
+[~,q] = SPLIT_performance(L,Y(1:30,:),V,ones(size(Yv)));
+assert(all(isnan([q.trace.auc])) && q.trace(q.selected).acc==max([q.trace.acc]));
+disp('SPLIT performance selection tests passed.');
 end

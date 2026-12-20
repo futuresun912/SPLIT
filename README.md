@@ -4,7 +4,7 @@ MATLAB code for [Multiplicative Sparse Feature Decomposition for Efficient Multi
 
 SPLIT learns shared latent topics. Its feature and view factors multiply to form a sparse basis, and each task learns its own combination of topics.
 
-[2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Paper checks](CLAIMS.md) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
+[2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Table 3 comparisons](PAPER.md) · [Paper checks](CLAIMS.md) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
 
 ## Quick start
 
@@ -36,6 +36,18 @@ disp(stats.status)
 
 Use `flagA=false` for SPLIT1 and `flagA=true` for SPLIT2. Keep `flagB=true` for both. Set `shared=true` only when every task has identical feature matrices in the same row order. The solver verifies equality before batching the computations. The example uses balanced line search to prevent increases in the recorded objective. Choose `numK` no larger than the smaller of the task count and the total standardized width. Omitting `balance` keeps the classic update path, which can increase the objective.
 
+## Select a SPLIT1 predictor
+
+For aligned binary tasks, [SPLIT_performance](SPLIT_performance.m) chooses one SPLIT1 model from original-coordinate and Gaussian landmark representations. Each fit uses balanced line search. Validation accuracy and AUC determine the retained checkpoint. Use separate 1-by-view cells of raw training, validation and test inputs. Rows of the −1/+1 matrices `Y` and `Yv` align with training and validation samples.
+
+```matlab
+[model,report] = SPLIT_performance(L,Y,V,Yv);
+[labels,scores] = SPLIT_predict(model,Xtest);
+disp(report.trace(report.selected))
+```
+
+The resulting model stores A, B and H at the selected step. [Paired experiments](PAPER.md) compare this preset with a fixed control and the published Table 3 means. The landmark maps can depend on every original column, even with zeros in A. Use the next option when the cost of acquiring input features matters.
+
 ## Limit the number of original features
 
 Use [`SPLIT_sparse`](SPLIT_sparse.m) for aligned classification tasks. Here L, V and Xtest are 1-by-view cell arrays of raw inputs. The rows of `Y` and `Yv` contain the −1/+1 labels for training and validation respectively. Keep the test rows separate.
@@ -51,7 +63,7 @@ disp(report.final(report.selected).active)
 
 This example uses at most 30% of the original columns, rounded down with a minimum budget of one. You can also pass all columns to `SPLIT_predict(model,Xtest)`. The [sparse selection guide](TUNING.md#original-feature-budgets) explains which counts and validation scores are protected. The standard classifier search below has no raw feature limit.
 
-## Select a classifier
+## Search the full classifier grid
 
 For aligned binary tasks, [SPLIT_select](SPLIT_select.m) uses validation data to choose one model. [SPLIT_predict](SPLIT_predict.m) applies the saved transforms and thresholds. The full search trains 12 candidates and includes optional feature maps, factor balancing and calibration. See the [worked example and solver options](PREDICTION.md).
 
