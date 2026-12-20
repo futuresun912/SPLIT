@@ -4,7 +4,7 @@ The [paired MATLAB and Octave run](https://github.com/futuresun912/SPLIT/actions
 
 ## Fixed-iteration speed
 
-Run `benchmark_SPLIT` from the repository root to time this checkout. For a paired comparison, extract the [original implementation](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) separately and run `benchmark_SPLIT('/absolute/path/to/original/SPLIT')`. The benchmark also checks the early weights and objective histories.
+Run `setup_SPLIT`, then `benchmark_SPLIT` from the repository root to time this checkout. For a paired comparison, extract the [original implementation](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) separately and run `benchmark_SPLIT('/absolute/path/to/original/SPLIT')`. The benchmark also checks the early weights and objective histories.
 
 Each row uses 12 tasks, four views, 256 columns and 40 iterations of the default solver with early stopping disabled. The single-thread median is over three runs after a warm-up. Task-specific designs have 192–225 rows. Shared designs have 192 rows. The original always solves tasks separately. Timing includes input preparation in SPLIT_train and excludes data generation. Speedups are specific to these fixtures and runners.
 
@@ -24,6 +24,7 @@ Each row uses 12 tasks, four views, 256 columns and 40 iterations of the default
 Use the repository root as the working directory. Place data outside the checkout. Only raw data files are needed. The second command requires the official Test files in addition to Train.
 
 ```matlab
+setup_SPLIT
 d = '/path/to/data';
 r = benchmark_prediction('caltech',d,201:205,500,false,.3,true);
 r = benchmark_prediction('object',d,201:205,500,true,.3,true);

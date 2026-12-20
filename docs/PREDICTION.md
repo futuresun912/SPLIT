@@ -1,6 +1,6 @@
 # SPLIT solver and prediction guide
 
-[Quick start](README.md) · [Paired benchmarks](BENCHMARKS.md)
+[Quick start](../README.md) · [Paired benchmarks](BENCHMARKS.md)
 
 ## Core solver
 
@@ -26,6 +26,7 @@ For balanced line search, a view and topic can both have zero factor entries. Th
 Use one 1-by-V cell array per partition and samples-by-tasks label matrices. Split examples first and shuffle training rows jointly across views and tasks. Hold out test features and labels until prediction. The selector fits transforms on the labeled training rows and uses validation labels for selection and calibration. Remaining unlabeled examples are unused.
 
 ```matlab
+setup_SPLIT
 opts = struct('mode','full','seed',201,'nIter',500,'absTol',1e-5);
 [model,report,controls] = SPLIT_select(Xtrain,Ytrain,Xval,Yval,opts);
 [labels,scores] = SPLIT_predict(model,Xtest);
