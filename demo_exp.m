@@ -8,7 +8,7 @@
 % Please type 'help SPLIT_train' or 'help SPLIT_test' under MATLAB prompt for more information.
 
 rng('default')
-addpath('utils','eval');
+setup_SPLIT;
 
 %% Set global parameter
 flagRC  = true;         % classification (true) or regression (false): data generation
