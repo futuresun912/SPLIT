@@ -4,6 +4,8 @@ The [paired MATLAB and Octave run](https://github.com/futuresun912/SPLIT/actions
 
 ## Fixed-iteration speed
 
+Run `benchmark_SPLIT` from the repository root to time this checkout. For a paired comparison, extract the [original implementation](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) separately and run `benchmark_SPLIT('/absolute/path/to/original/SPLIT')`. The benchmark also checks the early weights and objective histories.
+
 Each row uses 12 tasks, four views, 256 columns and 40 iterations of the default solver with early stopping disabled. The single-thread median is over three runs after a warm-up. Task-specific designs have 192–225 rows. Shared designs have 192 rows. The original always solves tasks separately. Timing includes input preparation in SPLIT_train and excludes data generation. Speedups are specific to these fixtures and runners.
 
 | Runtime | Design | Variant | Original ms | Current ms | Speedup | Relative weight error |
@@ -83,4 +85,6 @@ On the full official NUS Test set, the training population matters. The same 12,
 
 The first pool excludes all-negative training rows for the seven retained tasks. Full-model AUC and F1 improve on official Test, while accuracy is slightly lower than matched. The second pool includes all negatives. It improves all three measures relative to its own matched control. Selecting operating points for a new application requires validation data representative of its class mix.
 
-For the precise model selection rules and the two solver paths, see [README.md](README.md). Download benchmark data separately.
+These tables predate the zero-block recovery check. The [archived code](https://github.com/futuresun912/SPLIT/tree/77189154793dd2be1ce4f667c70eddfc9770dbbd) and [solver guide](PREDICTION.md) describe the exact comparison. Look at `r.report{k}(i).revivals` for any activated blocks on new runs.
+
+The task-cell evaluation helpers now compute unsmoothed positive-class F1 and pool counts for micro F1. A task with no true or predicted positives contributes zero to macro F1. AUC omits single-class tasks. The real-data benchmark already used the separate matrix metrics.

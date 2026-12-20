@@ -8,6 +8,8 @@ function [Ta,STATS] = SPLIT_train(X,Y,opts)
 % Optional shared=true batches tasks with identical design matrices.
 % Optional balance=true enables spectral initialization, penalty-minimizing
 % rescaling and momentum restart. Default updates follow the 2019 release.
+% In balanced line search, set revive=false to disable the final check for
+% zero view-topic blocks that could lower the objective if reactivated.
 cpu = cputime;
 wall = tic;
 l1 = opts.lambda1;
@@ -27,6 +29,7 @@ if ~ismember(p,[1 2]) || ~ismember(q,[1 2])
     error('SPLIT:Penalty','flagA and flagB must be binary.');
 end
 line = strcmp(opts.flagRho,'line');
+revive = balanced && line && (~isfield(opts,'revive') || opts.revive);
 if line
     rho = 1;
 elseif strcmp(opts.flagRho,'fix')
@@ -37,7 +40,7 @@ else
 end
 
 [T,V] = size(X);
-if ~iscell(X) || isempty(X) || ~iscell(Y) || numel(Y) ~= T
+if ~iscell(X) || ~ismatrix(X) || isempty(X) || ~iscell(Y) || numel(Y) ~= T
     error('SPLIT:Data','Expected T-by-V views and one target vector per task.');
 end
 width = cellfun('size',X(1,:),2);
@@ -54,8 +57,11 @@ for t = 1:T
     if ~iscolumn(Y{t}) || isempty(Y{t}) || any(cellfun('size',X(t,:),1) ~= numel(Y{t}))
         error('SPLIT:Data','Align each task with a nonempty column of targets.');
     end
+    Y{t} = double(Y{t});
     if t <= blocks
-        D{t} = [X{t,:}]/V;
+        % Convert before concatenation to avoid integer rounding of other views.
+        views = cellfun(@double,X(t,:),'UniformOutput',false);
+        D{t} = [views{:}]/V;
     elseif ~isequal(X(t,:),X(1,:))
         error('SPLIT:Shared','Shared designs must have identical rows in every task.');
     end
@@ -82,6 +88,7 @@ c = 1;
 Ahat = A;
 backtracks = 0;
 restarts = 0;
+revivals = 0;
 status = 'maxIter';
 for iter = 1:opts.nIter
     if balanced && line, rho = min(1,2*rho); end
@@ -116,8 +123,7 @@ for iter = 1:opts.nIter
         end
         [Hn,loss] = fitTopics(D,Y,An.*Bn(group,:),R,T);
         if balanced, [An,Bn,Hn] = rescale(An,Bn,Hn,p,q,l2,eta); end
-        value = loss + l1/p*sum(abs(An(:)).^p) + l2/q*sum(abs(Bn(:)).^q) ...
-            + eta/2*sum(Hn(:).^2);
+        value = objective(loss,An,Bn,Hn,p,q,l1,l2,eta);
         if ~isfinite(value)
             error('SPLIT:Objective','Non-finite objective. Check data, penalties and step.');
         end
@@ -139,6 +145,17 @@ for iter = 1:opts.nIter
     Fval(iter) = value;
     if verbose, fprintf('SPLIT %d objective %.12g step %.4g\n',iter,value,rho); end
     if iter>1 && abs(value-Fval(iter-1)) < opts.absTol*max(eps,Fval(iter-1))
+        if revive && any(B(:)==0)
+            [A,B,H,next] = reviveBlock(D,Y,group,p,q,opts,A,B,H,value);
+            if next < value
+                Fval(iter) = next;
+                Ahat = A;
+                c = 1;
+                revivals = revivals+1;
+                restarts = restarts+1;
+                continue
+            end
+        end
         status = 'converged';
         break
     end
@@ -147,7 +164,66 @@ W = A.*B(group,:);
 Ta = W*H;
 STATS = struct('A',A,'B',B,'W',W,'H',H,'Fval',Fval(1:iter),'time',cputime-cpu, ...
     'wallTime',toc(wall),'iterations',iter,'status',status,'step',rho, ...
-    'backtracks',backtracks,'restarts',restarts);
+    'backtracks',backtracks,'restarts',restarts,'revivals',revivals);
+end
+
+function value = objective(loss,A,B,H,p,q,l1,l2,eta)
+value = loss + l1/p*sum(abs(A(:)).^p) + l2/q*sum(abs(B(:)).^q) ...
+    + eta/2*sum(H(:).^2);
+end
+
+function [A,B,H,value] = reviveBlock(D,Y,group,p,q,opts,A,B,H,value)
+% A zero B masks the loss gradient of A. At a stopping point try one
+% block directly in W, along its negative loss gradient with H fixed.
+l1 = opts.lambda1;
+l2 = opts.lambda2;
+eta = opts.eta;
+W = A.*B(group,:);
+G = crossProduct(D,Y,W*H,size(W,1),size(H,2))*H';
+r = p*q/(p+q);
+best = -1e-12*max(1,value);
+topic = 0;
+[views,topics] = find(B==0);
+for i = 1:numel(views)
+    rows = group==views(i);
+    k = topics(i);
+    g = norm(G(rows,k));
+    if g == 0, continue; end
+    u = -G(rows,k)/g;
+    % After minimizing the factor penalties, moving to t*u costs
+    % delta(t) = L*t^2/2 - g*t + penalty*t^r for t>0.
+    penalty = (1/p+1/q)*l2^(p/(p+q))*(l1*sum(abs(u).^p))^(q/(p+q));
+    if r == 1 && g <= penalty, continue; end
+    direction = zeros(size(W,1),1);
+    direction(rows) = u;
+    L = projectedNorm(D,direction*H(k,:));
+    if L <= 0 || ~isfinite(L), continue; end
+    if r == 1
+        t = (g-penalty)/L;
+    else
+        % Minimize delta(t)/t to detect descent even across the cusp at 0.
+        t = (2*penalty*(1-r)/L)^(1/(2-r));
+    end
+    delta = L*t^2/2-g*t+penalty*t^r;
+    if isfinite(delta) && delta < best
+        best = delta;
+        block = rows;
+        topic = k;
+        trial = t*u;
+    end
+end
+if topic == 0, return; end
+W(block,topic) = trial;
+[An,Bn] = factor(W,group,size(B,1),p,q,l1/l2);
+[Hn,loss] = fitTopics(D,Y,An.*Bn(group,:),eta*eye(size(H,1)),size(H,2));
+[An,Bn,Hn] = rescale(An,Bn,Hn,p,q,l2,eta);
+candidate = objective(loss,An,Bn,Hn,p,q,l1,l2,eta);
+if isfinite(candidate) && candidate < value
+    A = An;
+    B = Bn;
+    H = Hn;
+    value = candidate;
+end
 end
 
 function C = crossProduct(D,Y,theta,d,T)
