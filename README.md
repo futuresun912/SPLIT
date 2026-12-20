@@ -40,6 +40,10 @@ Use `flagA=false` for SPLIT1 and `flagA=true` for SPLIT2. Keep `flagB=true` for 
 
 For aligned binary tasks, [SPLIT_select](SPLIT_select.m) uses validation data to choose one model. [SPLIT_predict](SPLIT_predict.m) applies the saved transforms and thresholds. The full search trains 12 candidates and includes optional feature maps, factor balancing and calibration. See the [worked example and solver options](PREDICTION.md).
 
+## Optional tuning
+
+[SPLIT_tune](SPLIT_tune.m) selects a stopping point on the validation set. Keep the balanced solver’s spectral start or compare it with ridge and approximate lasso subspaces. For automatic regularization search, enable Optuna in the [tuning guide](TUNING.md). The default tests, solvers and checkpoint selection run without Python.
+
 ## Repository layout
 
 | Location | Purpose |
@@ -49,3 +53,4 @@ For aligned binary tasks, [SPLIT_select](SPLIT_select.m) uses validation data to
 | [eval/](eval/), [split_metrics.m](split_metrics.m) | Task-cell metrics and aligned matrix metrics |
 | [tests/](tests/) | Regression checks behind the public test command |
 | [benchmark_SPLIT.m](benchmark_SPLIT.m), [benchmark_prediction.m](benchmark_prediction.m) | Training time and paired prediction experiments |
+| [benchmark_tuning.m](benchmark_tuning.m) | Compare stopping and initialization on NUS-Object |
