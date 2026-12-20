@@ -3,7 +3,7 @@ function test_warm_proxy()
 root = fileparts(fileparts(mfilename('fullpath')));
 oldPath = path;
 restore = onCleanup(@() path(oldPath)); %#ok<NASGU>
-addpath(root);
+addpath(root,fullfile(root,'utils'));
 assert(isempty(warm_proxy([],[],'cold')));
 for kind = {'ridge','lasso'}
     [a,s] = warm_proxy(zeros(3,5),ones(3,2),kind{1});
