@@ -10,6 +10,17 @@ function [Ta,STATS] = SPLIT_train(X,Y,opts)
 % rescaling and momentum restart. Default updates follow the 2019 release.
 % In balanced line search, set revive=false to disable the final check for
 % zero view-topic blocks that could lower the objective if reactivated.
+% Optional opts.initTheta (d-by-T) supplies a training-only coefficient
+% matrix for D = [X{t,:}]/V, with the same transforms and targets. Its
+% first K left singular vectors seed the balanced line-search solver.
+% H is refitted, so this is a subspace start. STATS.initialization records
+% 'warm', 'fallback' (degenerate seed), 'spectral' or 'random'.
+% Optional opts.checkpoints lists strictly increasing iterations in 1:nIter.
+% For a nonempty list, STATS.checkpoints and STATS.checkpointTheta contain
+% the reached iterations and their coefficient matrices, including the
+% final solution once. At requested, nonterminal iterations, the optional
+% callback opts.stopFcn(theta,iter) must return a logical scalar. Returning
+% true ends the fit immediately with STATS.status set to 'validation'.
 cpu = cputime;
 wall = tic;
 l1 = opts.lambda1;
@@ -22,6 +33,22 @@ shared = isfield(opts,'shared') && opts.shared;
 balanced = isfield(opts,'balance') && opts.balance;
 verbose = isfield(opts,'dbFlag') && opts.dbFlag;
 validateattributes(opts.nIter,{'numeric'},{'real','scalar','finite','positive','integer'});
+checkpoints = [];
+if isfield(opts,'checkpoints') && ~isempty(opts.checkpoints)
+    cp = opts.checkpoints;
+    if ~isnumeric(cp) || ~isreal(cp) || ~isvector(cp) || ...
+            any(~isfinite(cp) | cp~=fix(cp) | cp<1 | cp>opts.nIter) || ...
+            any(diff(double(cp))<=0)
+        error('SPLIT:Checkpoints','Use strictly increasing integers in 1:nIter.');
+    end
+    checkpoints = full(double(cp(:).'));
+    snapshots = cell(1,numel(checkpoints)+1);
+end
+saved = 0;
+hasStop = isfield(opts,'stopFcn');
+if hasStop && (isempty(checkpoints) || ~isa(opts.stopFcn,'function_handle'))
+    error('SPLIT:StopFcn','stopFcn requires a function handle and nonempty checkpoints.');
+end
 validateattributes(K,{'numeric'},{'real','scalar','finite','positive','integer'});
 validateattributes(opts.absTol,{'numeric'},{'real','scalar','finite','nonnegative'});
 validateattributes([l1 l2 eta],{'numeric'},{'real','numel',3,'finite','positive'});
@@ -29,6 +56,10 @@ if ~ismember(p,[1 2]) || ~ismember(q,[1 2])
     error('SPLIT:Penalty','flagA and flagB must be binary.');
 end
 line = strcmp(opts.flagRho,'line');
+warm = isfield(opts,'initTheta') && ~isempty(opts.initTheta);
+if warm && ~(balanced && line)
+    error('SPLIT:WarmMode','initTheta requires balance=true and flagRho=''line''.');
+end
 revive = balanced && line && (~isfield(opts,'revive') || opts.revive);
 if line
     rho = 1;
@@ -68,14 +99,37 @@ for t = 1:T
 end
 if shared, Y = {[Y{:}]}; end
 R = eta*eye(K);
+initialization = 'random';
 if balanced
     if K > min(T,d)
         error('SPLIT:Rank','Spectral initialization requires K <= min(T,d).');
     end
-    C = crossProduct(D,Y,[],d,T);
-    [U,~,~] = svd(full(C),'econ');
-    [A,B] = factor(U(:,1:K),group,V,p,q,l1/l2);
-    H = fitTopics(D,Y,A.*B(group,:),R,T);
+    initialization = 'spectral';
+    if warm
+        seed = opts.initTheta;
+        if ~isnumeric(seed) || ~isreal(seed) || ~isequal(size(seed),[d T]) || ...
+                any(~isfinite(seed(:)))
+            error('SPLIT:WarmShape','initTheta must be a finite real d-by-T matrix.');
+        end
+        initialization = 'fallback';
+        seed = full(double(seed));
+        [U,S,~] = svd(seed,'econ');
+        % Avoid arbitrary null-space vectors, a fully masked view (e.g.
+        % after strong L1 shrinkage) or a zero fitted prediction.
+        if S(K,K) > max(d,T)*eps(S(1,1)) && ...
+                all(accumarray(group(:),double(any(seed~=0,2)))>0) && ...
+                all(sum(mass(U(:,1:K),group,V,2),2) > eps^2)
+            [A,B] = factor(U(:,1:K),group,V,p,q,l1/l2);
+            H = fitTopics(D,Y,A.*B(group,:),R,T);
+            if any(H(:)), initialization = 'warm'; end
+        end
+    end
+    if ~strcmp(initialization,'warm')
+        C = crossProduct(D,Y,[],d,T);
+        [U,~,~] = svd(full(C),'econ');
+        [A,B] = factor(U(:,1:K),group,V,p,q,l1/l2);
+        H = fitTopics(D,Y,A.*B(group,:),R,T);
+    end
     [A,B,H] = rescale(A,B,H,p,q,l2,eta);
 else
     A = rand(d,K);
@@ -145,6 +199,7 @@ for iter = 1:opts.nIter
     Fval(iter) = value;
     if verbose, fprintf('SPLIT %d objective %.12g step %.4g\n',iter,value,rho); end
     if iter>1 && abs(value-Fval(iter-1)) < opts.absTol*max(eps,Fval(iter-1))
+        revived = false;
         if revive && any(B(:)==0)
             [A,B,H,next] = reviveBlock(D,Y,group,p,q,opts,A,B,H,value);
             if next < value
@@ -153,18 +208,43 @@ for iter = 1:opts.nIter
                 c = 1;
                 revivals = revivals+1;
                 restarts = restarts+1;
-                continue
+                revived = true;
             end
         end
-        status = 'converged';
-        break
+        if ~revived
+            status = 'converged';
+            break
+        end
+    end
+    % Use accepted factors after any zero-block revival. A terminal fit
+    % is recorded once below, including when the callback stops training.
+    if saved<numel(checkpoints) && checkpoints(saved+1)==iter && iter<opts.nIter
+        theta = (A.*B(group,:))*H;
+        if hasStop
+            stop = opts.stopFcn(theta,iter);
+            if ~islogical(stop) || ~isscalar(stop)
+                error('SPLIT:StopFcn','stopFcn must return a logical scalar.');
+            end
+            if stop
+                status = 'validation';
+                break
+            end
+        end
+        saved = saved+1;
+        snapshots{saved} = theta;
     end
 end
 W = A.*B(group,:);
 Ta = W*H;
 STATS = struct('A',A,'B',B,'W',W,'H',H,'Fval',Fval(1:iter),'time',cputime-cpu, ...
     'wallTime',toc(wall),'iterations',iter,'status',status,'step',rho, ...
-    'backtracks',backtracks,'restarts',restarts,'revivals',revivals);
+    'backtracks',backtracks,'restarts',restarts,'revivals',revivals, ...
+    'initialization',initialization);
+if ~isempty(checkpoints)
+    snapshots{saved+1} = Ta;
+    STATS.checkpoints = [checkpoints(1:saved) double(iter)];
+    STATS.checkpointTheta = snapshots(1:saved+1);
+end
 end
 
 function value = objective(loss,A,B,H,p,q,l1,l2,eta)
