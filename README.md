@@ -6,6 +6,8 @@ SPLIT learns shared latent topics. Its feature and view factors multiply to form
 
 [2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Table 3 comparisons](PAPER.md) · [Paper checks](CLAIMS.md) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
 
+[MIRFlickr and NUS-Scene experiments](COVERAGE.md)
+
 ## Quick start
 
 Open the repository root in MATLAB or GNU Octave. The tests and demos generate their own data. No compiled extension is required.

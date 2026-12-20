@@ -1,5 +1,7 @@
 # SPLIT1 prediction at three training fractions
 
+See [MIRFlickr and NUS-Scene](COVERAGE.md) for the other two datasets, source checks and assumptions.
+
 [Method checks](CLAIMS.md) · [Paper](https://doi.org/10.24963/ijcai.2019/486) · [Data sources](BENCHMARKS.md#reproduce-prediction) · [Reproduction script](benchmark_paper.m)
 
 ## Results
