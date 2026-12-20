@@ -11,7 +11,7 @@ function [X,Y,groups] = split_dataset(name,folder)
 %   Group IDs are local to each call.
 %   'mirflickr' loads the 193-dimensional mir.mat from prepare_mirflickr.py.
 %   'nus-scene' matches the paper dimensions. 'nus-scene-native' keeps
-%   all 634 columns. See COVERAGE.md for the reconstruction assumptions.
+%   all 634 columns. See docs/COVERAGE.md for the reconstruction assumptions.
 name = lower(char(name));
 switch name
     case {'nus-scene','nus-scene-native'}
