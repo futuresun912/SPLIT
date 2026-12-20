@@ -1,13 +1,10 @@
-function [ value ] = evalRMSE( Ypre,Yte )
-%EVALRMSE Summary of this function goes here
-%   Detailed explanation goes here
-
-numT = size(Yte,1);
-values = zeros(numT,1);
-for t = 1 : numT
-    values(t) = sqrt(sum(power(Ypre{t}(:)-Yte{t}(:),2)) / length(Yte{t}));
+function value = evalRMSE(Ypre,Yte)
+%EVALRMSE Mean of per-task root mean squared errors.
+n = metricPairs(Ypre,Yte);
+values = zeros(n,1);
+for t = 1:n
+    residual = double(Ypre{t}(:)) - double(Yte{t}(:));
+    values(t) = sqrt(mean(residual.^2));
 end
 value = mean(values);
-
 end
-
