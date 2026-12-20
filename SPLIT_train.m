@@ -8,6 +8,9 @@ function [Ta,STATS] = SPLIT_train(X,Y,opts)
 % Optional shared=true batches tasks with identical design matrices.
 % Optional balance=true enables spectral initialization, penalty-minimizing
 % rescaling and momentum restart. Default updates follow the 2019 release.
+% With balance=true and flagRho='line', accepted objective values are
+% nonincreasing. A failed restart retains the previous factors and increments
+% STATS.rejections. A native stop on such a step has status 'stalled'.
 % In balanced line search, set revive=false to disable the final check for
 % zero view-topic blocks that could lower the objective if reactivated.
 % Optional opts.initTheta (d-by-T) supplies a training-only coefficient
@@ -21,6 +24,8 @@ function [Ta,STATS] = SPLIT_train(X,Y,opts)
 % final solution once. At requested, nonterminal iterations, the optional
 % callback opts.stopFcn(theta,iter) must return a logical scalar. Returning
 % true ends the fit immediately with STATS.status set to 'validation'.
+% A three-argument callback also receives a struct containing the A and B
+% factors of that checkpoint, including any zero-block reactivation.
 cpu = cputime;
 wall = tic;
 l1 = opts.lambda1;
@@ -142,9 +147,11 @@ c = 1;
 Ahat = A;
 backtracks = 0;
 restarts = 0;
+rejections = 0;
 revivals = 0;
 status = 'maxIter';
 for iter = 1:opts.nIter
+    rejected = false;
     if balanced && line, rho = min(1,2*rho); end
     Bc = B(group,:);
     for attempt = 1:2
@@ -181,8 +188,18 @@ for iter = 1:opts.nIter
         if ~isfinite(value)
             error('SPLIT:Objective','Non-finite objective. Check data, penalties and step.');
         end
-        if ~balanced || ~line || iter == 1 || attempt == 2 || ...
-                value <= Fval(iter-1)+1e-12*max(1,Fval(iter-1))
+        if ~balanced || ~line || iter == 1 || value <= Fval(iter-1)
+            break
+        end
+        if attempt == 2
+            % Even without momentum, roundoff near a stationary point can
+            % increase the measured objective. Keep the accepted factors.
+            An = A;
+            Bn = B;
+            Hn = H;
+            value = Fval(iter-1);
+            rejected = true;
+            rejections = rejections+1;
             break
         end
         % Retry without extrapolation, keeping the last accepted factors.
@@ -213,6 +230,7 @@ for iter = 1:opts.nIter
         end
         if ~revived
             status = 'converged';
+            if rejected, status = 'stalled'; end
             break
         end
     end
@@ -221,7 +239,11 @@ for iter = 1:opts.nIter
     if saved<numel(checkpoints) && checkpoints(saved+1)==iter && iter<opts.nIter
         theta = (A.*B(group,:))*H;
         if hasStop
-            stop = opts.stopFcn(theta,iter);
+            if nargin(opts.stopFcn)==3
+                stop = opts.stopFcn(theta,iter,struct('A',A,'B',B));
+            else
+                stop = opts.stopFcn(theta,iter);
+            end
             if ~islogical(stop) || ~isscalar(stop)
                 error('SPLIT:StopFcn','stopFcn must return a logical scalar.');
             end
@@ -238,7 +260,8 @@ W = A.*B(group,:);
 Ta = W*H;
 STATS = struct('A',A,'B',B,'W',W,'H',H,'Fval',Fval(1:iter),'time',cputime-cpu, ...
     'wallTime',toc(wall),'iterations',iter,'status',status,'step',rho, ...
-    'backtracks',backtracks,'restarts',restarts,'revivals',revivals, ...
+    'backtracks',backtracks,'restarts',restarts,'rejections',rejections, ...
+    'revivals',revivals, ...
     'initialization',initialization);
 if ~isempty(checkpoints)
     snapshots{saved+1} = Ta;

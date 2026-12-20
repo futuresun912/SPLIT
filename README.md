@@ -4,7 +4,7 @@ MATLAB code for [Multiplicative Sparse Feature Decomposition for Efficient Multi
 
 SPLIT learns shared latent topics. Its feature and view factors multiply to form a sparse basis, and each task learns its own combination of topics.
 
-[2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
+[2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Paper checks](CLAIMS.md) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
 
 ## Quick start
 
@@ -27,14 +27,29 @@ Run one repository at a time. AGILE and SPLIT share some script names and have d
 addpath('utils')
 opts = struct('lambda1',1,'lambda2',1,'eta',1,'numK',4, ...
     'flagA',false,'flagB',true,'flagRC',true,'flagRho','line', ...
-    'nIter',500,'absTol',1e-5,'dbFlag',false);
+    'balance',true,'nIter',500,'absTol',1e-5,'dbFlag',false);
 [Xtrain,Xtest] = standardize(Xtrain,Xtest);
 [theta,stats] = SPLIT_train(Xtrain,Ytrain,opts);
 [labels,scores] = SPLIT_test(Xtest,theta,opts);
 disp(stats.status)
 ```
 
-Use `flagA=false` for SPLIT1 and `flagA=true` for SPLIT2. Keep `flagB=true` for both. Set `shared=true` only when every task has identical feature matrices in the same row order. The solver verifies equality before batching the computations. The default uses the original factor updates.
+Use `flagA=false` for SPLIT1 and `flagA=true` for SPLIT2. Keep `flagB=true` for both. Set `shared=true` only when every task has identical feature matrices in the same row order. The solver verifies equality before batching the computations. The example uses balanced line search to prevent increases in the recorded objective. Choose `numK` no larger than the smaller of the task count and the total standardized width. Omitting `balance` keeps the classic update path, which can increase the objective.
+
+## Limit the number of original features
+
+Use [`SPLIT_sparse`](SPLIT_sparse.m) for aligned classification tasks. Here L, V and Xtest are 1-by-view cell arrays of raw inputs. The rows of `Y` and `Yv` contain the −1/+1 labels for training and validation respectively. Keep the test rows separate.
+
+```matlab
+addpath('utils')
+opts = struct('maxFeatures',max(1,floor(0.30*sum(cellfun('size',L,2)))));
+[model,report] = SPLIT_sparse(L,Y,V,Yv,opts);
+small = cellfun(@(x,j) x(:,j),Xtest,model.columns,'UniformOutput',false);
+[labels,scores] = SPLIT_predict(model,small,'selected');
+disp(report.final(report.selected).active)
+```
+
+This example uses at most 30% of the original columns, rounded down with a minimum budget of one. You can also pass all columns to `SPLIT_predict(model,Xtest)`. The [sparse selection guide](TUNING.md#original-feature-budgets) explains which counts and validation scores are protected. The standard classifier search below has no raw feature limit.
 
 ## Select a classifier
 

@@ -10,6 +10,9 @@ function [model,report,controls] = SPLIT_select(X,Y,Xval,Yval,opts)
 % after model selection. See PREDICTION.md for the grid and controls.
 % opts.revive=false restores the earlier balanced stopping rule.
 if nargin < 5, opts = struct(); end
+if isfield(opts,'maxFeatures') || isfield(opts,'preserveFactors')
+    error('tune:Budget','Use SPLIT_sparse for original feature limits.');
+end
 if ~isfield(opts,'revive'), opts.revive = true; end
 if ~isfield(opts,'seed'), opts.seed = 201; end
 if ~isfield(opts,'nIter'), opts.nIter = 500; end
