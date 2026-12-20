@@ -7,8 +7,9 @@ function [model,report,controls] = SPLIT_select(X,Y,Xval,Yval,opts)
 % opts.solver = 'auto' (default) or 'release' for the same grid using
 % only the classic factor updates, including on the transformed views.
 % opts.calibration = 'accuracy', 'macroF1' or 'none' sets the final cut
-% after model selection. See PREDICTION.md for the grid and controls.
+% after model selection. See docs/PREDICTION.md for the grid and controls.
 % opts.revive=false restores the earlier balanced stopping rule.
+restorePath = setup_SPLIT('core'); %#ok<NASGU>
 if nargin < 5, opts = struct(); end
 if isfield(opts,'maxFeatures') || isfield(opts,'preserveFactors')
     error('tune:Budget','Use SPLIT_sparse for original feature limits.');

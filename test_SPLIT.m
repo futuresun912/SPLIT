@@ -2,10 +2,7 @@ function test_SPLIT(trials)
 %TEST_SPLIT Run the numerical, demo preprocessing and evaluation checks.
 % Pass 3 to exercise the optional Optuna bridge.
 if nargin<1, trials = 0; end
-oldPath = path;
-restore = onCleanup(@() path(oldPath)); %#ok<NASGU>
-root = fileparts(mfilename('fullpath'));
-addpath(root,fullfile(root,'tests'),fullfile(root,'utils'));
+restore = setup_SPLIT(); %#ok<NASGU>
 test_split_solver;
 test_warm_proxy;
 test_split_warm;
@@ -16,6 +13,7 @@ test_legacy_metrics;
 check_SPLIT_claims(0);
 checkSparse(trials);
 checkPerformance;
+test_split_budget;
 end
 
 function checkSparse(trials)

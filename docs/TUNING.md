@@ -1,12 +1,23 @@
 # Validation-based tuning for SPLIT
 
-[Quick start](README.md) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
+[Quick start](../README.md) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
 
-Use [SPLIT_tune](SPLIT_tune.m) to refine an aligned binary classifier. It keeps the feature map and target offset from the grid winner and preserves the topic count and penalty powers. Only the training and validation partitions enter the call. Save the whole selected model for inference.
+Use [SPLIT_tune](../SPLIT_tune.m) to refine an aligned binary classifier. It keeps the feature map and target offset from the grid winner and preserves the topic count and penalty powers. Only the training and validation partitions enter the call. Save the whole selected model for inference.
 
 ## Original feature budgets
 
-Start with the [compact example](README.md#limit-the-number-of-original-features). [`SPLIT_sparse`](SPLIT_sparse.m) goes directly to an original-coordinate fit, without a grid search. SPLIT1 candidate 5 uses per-column standardization fitted on labeled training rows and balanced line search. The default challenger reuses checkpoints from the spectral reference fit. Use the third output for the terminal cold reference under the same budget.
+For a new fit on a smaller set of inputs, see the [SPLIT_budget example](../README.md#limit-the-number-of-original-features) and [paired comparisons](TRADEOFF.md). The following method caps deployed columns after fitting and adds separate checks on the support of A, B and Θ.
+
+```matlab
+setup_SPLIT
+opts = struct('maxFeatures',max(1,floor(0.30*sum(cellfun('size',L,2)))));
+[model,report] = SPLIT_sparse(L,Y,V,Yv,opts);
+small = cellfun(@(x,j) x(:,j),Xtest,model.columns,'UniformOutput',false);
+[labels,scores] = SPLIT_predict(model,small,'selected');
+disp(report.final(report.selected).active)
+```
+
+[`SPLIT_sparse`](../SPLIT_sparse.m) goes directly to an original-coordinate fit, without a grid search. SPLIT1 candidate 5 uses per-column standardization fitted on labeled training rows and balanced line search. The default challenger reuses checkpoints from the spectral reference fit. Use the third output for the terminal cold reference under the same budget.
 
 1. Fit the reference until the native stop or the step cap (500 by default). The terminal fit may still have a large residual. The first entry in `report.final` describes this fit.
 2. Before masking any weights, count nonzero rows of Θ, nonzero entries of A and nonzero view–topic weights in B. Count exact nonzeros and exclude per-view bias rows. The default `preserveFactors=true` requires every count at an accepted checkpoint to be no larger than its reference value. This bounds counts only. The selected features can change.
@@ -20,13 +31,13 @@ To compare starts, set `opts.starts = {'cold','ridge','lasso'}`. Optuna is optio
 ### Paired evaluation
 
 ```matlab
-addpath('utils')
+setup_SPLIT
 [X,Y,g] = split_dataset('object',folder);
 free = benchmark_sparse(X,Y,g,941:943,1);
 limited = benchmark_sparse(X,Y,g,941:943,0.30);
 ```
 
-Use `'fox'` for FOX and `'caltech'` for Caltech101-20, setting `folder` to the directory containing the corresponding files. [Data instructions](BENCHMARKS.md) describe the main datasets. [benchmark_sparse](benchmark_sparse.m) partitions groups into 30% labeled training, 30% unused, 20% validation and 20% test. FOX groups identical images and applies its label-free descriptor filter to the whole corpus. NUS-Object uses the filtered Train pool. These new splits differ from the paper experiments.
+Use `'fox'` for FOX and `'caltech'` for Caltech101-20, setting `folder` to the directory containing the corresponding files. [Data instructions](BENCHMARKS.md) describe the main datasets. [benchmark_sparse](../benchmarks/benchmark_sparse.m) partitions groups into 30% labeled training, 30% unused, 20% validation and 20% test. FOX groups identical images and applies its label-free descriptor filter to the whole corpus. NUS-Object uses the filtered Train pool. These new splits differ from the paper experiments.
 
 Seeds 941–943 gave these three-split means on GNU Octave 9.4 with one BLAS thread. Each cell pairs test AUC and accuracy. The reference uses the same limit as the selected model. A 100% limit leaves native zeros intact. The last column counts runs in which a challenger replaced the reference.
 
@@ -46,6 +57,7 @@ The terminal model won or tied in all 18 runs. On FOX and Caltech101-20 it alrea
 Use 1-by-V cells of views `L` and `V` for labeled training and validation. Keep rows aligned across views. Each column of `Y` or `Yv` holds one task with labels −1 and +1. This tuner supports the balanced solver with line search. If a classic candidate wins the grid, keep that model or use the balanced feature control returned by `SPLIT_select` for a separate experiment. The example keeps the classic winner. The remaining examples assume a balanced base model.
 
 ```matlab
+setup_SPLIT
 base = SPLIT_select(L,Y,V,Yv);
 model = base;
 if base.params.balance
@@ -77,6 +89,7 @@ At each checkpoint the tuner recalibrates the decision threshold for validation 
 | `seed` | `base.seed` | Sampler seed offset by 991 |
 
 ```matlab
+setup_SPLIT
 best = report.final(report.selected);
 disp(best.trace)           % validation results at each reached checkpoint
 disp(model.iteration)      % retained weights
@@ -88,9 +101,10 @@ For example, with checks at 20, 40 and 80, two ties after an initial best at 20 
 
 ## Optional Optuna search
 
-The [Python helper](optuna_suggest.py) needs Optuna in the environment used by MATLAB’s `system` command. Install it with `python3 -m pip install optuna==4.5.0` or use `python` on Windows. The tests in [tests/](tests/README.md) include an optional end-to-end check.
+The [Python helper](../scripts/optuna_suggest.py) needs Optuna in the environment used by MATLAB’s `system` command. Install it with `python3 -m pip install optuna==4.5.0` or use `python` on Windows. The tests in [tests/](../tests/README.md) include an optional end-to-end check.
 
 ```matlab
+setup_SPLIT
 opts = struct('trials',8,'screen',30,'seed',701);
 opts.starts = {'cold'};
 [model,report] = SPLIT_tune(base,L,Y,V,Yv,opts);
@@ -100,17 +114,18 @@ Optuna TPE proposes independent log-scale multipliers between 0.04 and 4 for λ�
 
 ## Initialization details
 
-[Warm-start coefficients](warm_proxy.m) use only transformed labeled training rows. Let D be the concatenated training views divided by the number of views. For half the squared residual loss, ridge uses λ = 0.1 ‖D‖²_F / min(n,d). Approximate lasso runs 32 accelerated proximal iterations with a shared L1 penalty of 0.03 max |DᵀY|, using the training targets after subtracting the model offset. Each proxy is computed once per tuning call.
+[Warm-start coefficients](../utils/warm_proxy.m) use only transformed labeled training rows. Let D be the concatenated training views divided by the number of views. For half the squared residual loss, ridge uses λ = 0.1 ‖D‖²_F / min(n,d). Approximate lasso runs 32 accelerated proximal iterations with a shared L1 penalty of 0.03 max |DᵀY|, using the training targets after subtracting the model offset. Each proxy is computed once per tuning call.
 
 `cold` denotes the balanced solver’s usual spectral start. A warm start uses the leading K left singular vectors of the proxy coefficients to initialize the topic basis. The solver balances the factors and refits the task weights. It falls back to spectral initialization if the proxy lacks rank, masks a complete view, or gives a zero task fit. The actual choice appears in `report.final(j).initialization`. The classic random solver is unchanged.
 
-For low-level use, pass a features-by-tasks coefficient matrix in `opts.initTheta` to [SPLIT_train](SPLIT_train.m). Use `opts.checkpoints` to record selected weights in `stats.checkpointTheta`, indexed by `stats.checkpoints`. With a nonempty checkpoint list, `opts.stopFcn(theta,k)` can return a logical scalar to stop at a nonterminal checkpoint. Training returns the last iterate. The tuner handles restoring the best one.
+For low-level use, pass a features-by-tasks coefficient matrix in `opts.initTheta` to [SPLIT_train](../SPLIT_train.m). Use `opts.checkpoints` to record selected weights in `stats.checkpointTheta`, indexed by `stats.checkpoints`. With a nonempty checkpoint list, `opts.stopFcn(theta,k)` can return a logical scalar to stop at a nonterminal checkpoint. Training returns the last iterate. The tuner handles restoring the best one.
 
 ## Reproduce the NUS-Object comparison
 
 After [preparing NUS-Object](BENCHMARKS.md), run the following command on the directory with the official Train files. Omit the third argument for the three comparisons without Python.
 
 ```matlab
+setup_SPLIT
 results = benchmark_tuning(folder,701:705,8);
 ```
 

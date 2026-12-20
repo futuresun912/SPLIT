@@ -11,9 +11,13 @@ function [model,report,models] = SPLIT_tune(base,L,Y,V,Yv,opts)
 % The third output holds each finalist, including rejected candidates.
 % maxFeatures enables original-column constraints on a basic map.
 % See SPLIT_sparse for a ready-to-use base and optional factor guards.
-% See TUNING.md for options, examples, and the effect of early stopping.
+% See docs/TUNING.md for options, examples, and the effect of early stopping.
 
+restorePath = setup_SPLIT('core'); %#ok<NASGU>
 if nargin<6, opts = struct(); end
+if isfield(base,'columns') || ~isfield(base,'seed')
+    error('tune:Base','Use a balanced SPLIT_select model or start a new sparse fit.');
+end
 solver = base.params;
 if ~solver.balance || ~strcmp(solver.flagRho,'line')
     error('SPLIT:Classic','Use a balanced line-search model or keep the classic model.');
@@ -22,9 +26,6 @@ reg = [solver.lambda1 solver.lambda2 solver.eta];
 opts = options(opts,base.seed,30,solver.nIter);
 if ~iscell(L) || isempty(L) || ~iscell(V) || ~isequal(size(L),size(V)) || size(L,1)~=1
     error('tune:Views','Use matching 1-by-V cells of training and validation views.');
-end
-if isfield(base,'columns')
-    error('tune:Base','Start a new sparse fit instead of reusing a masked model.');
 end
 data.limited = isfield(opts,'maxFeatures');
 if data.limited
@@ -331,7 +332,7 @@ function factors = propose(seed,scores)
 % The helper only receives integers and validation scores. Python exits
 % after each proposal. No external service, temporary file or database.
 % Absolute script path keeps relative MATLAB and Octave search paths valid.
-script = fullfile(fileparts(mfilename('fullpath')),'optuna_suggest.py');
+script = fullfile(fileparts(mfilename('fullpath')),'scripts','optuna_suggest.py');
 if ispc
     prefix = ['python "' script '" '];
 else
@@ -343,7 +344,7 @@ cmd = [prefix sprintf('%d',seed) sprintf(' %.17g',scores)];
 [status,output] = system(cmd);
 factors = sscanf(output,'%f').';
 if status~=0 || numel(factors)~=3 || ~all(isfinite(factors) & factors>=.04 & factors<=4)
-    error('tune:Optuna','Could not run optuna_suggest.py. Check Python and Optuna 4.5.0 on PATH.');
+    error('tune:Optuna','Could not run scripts/optuna_suggest.py. Check Python and Optuna 4.5.0 on PATH.');
 end
 end
 

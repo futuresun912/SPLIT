@@ -15,7 +15,7 @@ oldPath = path;
 oldState = rng;
 restorePath = onCleanup(@() path(oldPath)); %#ok<NASGU>
 restoreRng = onCleanup(@() rng(oldState)); %#ok<NASGU>
-addpath(fullfile(fileparts(mfilename('fullpath')),'utils'));
+addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))),'utils'));
 [X,labels,g] = split_dataset('object',folder);
 n = max(g);
 assert(n==10370 && numel(X)==5 && size(labels,2)==7,'Unexpected NUS-Object data.');

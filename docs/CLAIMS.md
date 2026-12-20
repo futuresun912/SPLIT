@@ -1,6 +1,6 @@
 # What the SPLIT implementation verifies
 
-[Paper](https://ijcai.org/Proceedings/2019/0486.pdf) · [Solver](SPLIT_train.m) · [Structural checks](check_SPLIT_claims.m) · [Prediction experiments](BENCHMARKS.md)
+[Paper](https://ijcai.org/Proceedings/2019/0486.pdf) · [Solver](../SPLIT_train.m) · [Structural checks](../benchmarks/check_SPLIT_claims.m) · [Prediction experiments](BENCHMARKS.md)
 
 ## Model and optimization
 
@@ -35,11 +35,12 @@ $$
 Run from the repository root in MATLAB or GNU Octave.
 
 ```matlab
+setup_SPLIT
 test_SPLIT
 r = check_SPLIT_claims(0:4);
 ```
 
-The [designed demo](demo.m) has four topics, four views, eight tasks and 100 relevant rows out of 200. All generated samples are used for estimating the factors. The test excludes the four bias rows and matches the four inferred topics to the true topics by maximizing the sum of absolute column cosines of W over all permutations. It reuses that assignment to measure the support of A, the largest B weight per topic and the largest absolute H loading per task. A tied or missing maximum counts as a miss. Row F1 measures recovery of the nonzero rows of Theta.
+The [designed demo](../demo.m) has four topics, four views, eight tasks and 100 relevant rows out of 200. All generated samples are used for estimating the factors. The test excludes the four bias rows and matches the four inferred topics to the true topics by maximizing the sum of absolute column cosines of W over all permutations. It reuses that assignment to measure the support of A, the largest B weight per topic and the largest absolute H loading per task. A tied or missing maximum counts as a miss. Row F1 measures recovery of the nonzero rows of Theta.
 
 The table shows five-seed means from GNU Octave 9.4. The last column counts objective increases across all runs exceeding 1e−10 times the larger of one and the previous objective. The balanced check also asserts nonincrease without tolerance.
 
@@ -52,6 +53,6 @@ The table shows five-seed means from GNU Octave 9.4. The last column counts obje
 
 ## Prediction and interpretation
 
-- **Original features.** [SPLIT_sparse](SPLIT_sparse.m) applies a deployment limit to standardized input columns and separately checks native support counts. The limit concerns the number of retained columns. It cannot ensure that the selected set is the true support. Row normalization and Gaussian landmark maps in the [prediction pipeline](PREDICTION.md) can require all raw coordinates even when some mapped coefficients vanish.
+- **Original features.** [SPLIT_budget](TRADEOFF.md) first selects raw columns using a training-only ranking, then refits on those columns before comparing widths on validation data. [SPLIT_sparse](../SPLIT_sparse.m) applies a deployment limit to standardized input columns and separately checks native support counts. The limit concerns the number of retained columns. It cannot ensure that the selected set is the true support. Row normalization and Gaussian landmark maps in the [prediction pipeline](PREDICTION.md) can require all raw coordinates even when some mapped coefficients vanish.
 - **Generalization.** [Prediction benchmarks](BENCHMARKS.md) and [tuning experiments](TUNING.md) use held-out examples. The grouped splits, search grid and calibration differ from the paper's per-task protocol. The repository reports new comparisons on Caltech101 and NUS-Object. It does not establish the original Table 3 win count across all four datasets.
 - **Scope.** The recovery test addresses the designed example in Figs. 1–2. The sparsity crossover in Fig. 3, the best topic count in Fig. 4, the NUS-Scene ablation in Fig. 5 and the parameter sensitivity in Fig. 6 are dataset-specific observations. The equal-view ablation would require fixing B to ones. Setting lambda2 to zero is invalid in the factor solver.

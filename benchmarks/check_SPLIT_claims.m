@@ -10,7 +10,7 @@ oldPath = path;
 state = rng;
 restorePath = onCleanup(@() path(oldPath)); %#ok<NASGU>
 restoreState = onCleanup(@() rng(state)); %#ok<NASGU>
-root = fileparts(mfilename('fullpath'));
+root = fileparts(fileparts(mfilename('fullpath')));
 addpath(root,fullfile(root,'utils'));
 checkCallbacks();
 results = struct([]);

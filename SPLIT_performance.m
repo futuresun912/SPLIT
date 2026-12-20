@@ -1,9 +1,19 @@
-function [model,report,reference] = SPLIT_performance(X,Y,V,Yv)
+function [model,report,reference] = SPLIT_performance(X,Y,V,Yv,mode)
 %SPLIT_PERFORMANCE Choose one SPLIT1 fit by validation AUC and accuracy.
 % X and V are aligned row cells of training and validation views. Y and
 % Yv contain signed binary labels in columns. Shuffle training rows jointly
 % before fitting. Use SPLIT_predict with the returned model and raw views.
-% The third output is the terminal 256-landmark control. No masks are used.
+% Default mode 'full' includes a terminal 256-landmark control. The optional
+% 'compact' mode used for budget refits compares only basic and unit maps
+% with a cap of 120 updates per map and 512 landmarks per view. The third
+% output then holds the terminal basic fit. Neither mode masks inputs.
+restorePath = setup_SPLIT('core'); %#ok<NASGU>
+if nargin<5, mode = 'full'; end
+if isa(mode,'string') && isscalar(mode), mode = char(mode); end
+if ~ischar(mode) || ~isrow(mode) || ~any(strcmp(mode,{'full','compact'}))
+    error('SPLIT:Mode','Choose full or compact.');
+end
+compact = strcmp(mode,'compact');
 if ~iscell(X) || ~isrow(X) || isempty(X) || ~iscell(V) || ~isequal(size(X),size(V))
     error('SPLIT:Views','Use matching 1-by-V cells of views.');
 end
@@ -23,6 +33,7 @@ steps = 0;
 % the short 256-landmark fits. Skip redundant maps for small training sets.
 limits = [256 0 512];
 if size(Y,1)<=256, limits = limits(1:2); end
+if compact, limits = [0 512]; end
 for fit = 1:numel(limits)
     limit = limits(fit);
     if limit==0
@@ -38,7 +49,7 @@ for fit = 1:numel(limits)
     D = [Zv{:}]/numel(Zv);
     targets = num2cell(bsxfun(@minus,Y,offset),1).';
     cap = 120;
-    if fit==1, cap = 500; end
+    if fit==1 && ~compact, cap = 500; end
     k = min(size(D,2),max(1,round(.9*T)));
     params = struct('lambda1',1,'lambda2',10,'eta',10,'numK',k, ...
         'flagA',false,'flagB',true,'flagRho','line','nIter',cap, ...

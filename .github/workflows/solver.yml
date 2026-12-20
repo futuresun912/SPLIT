@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/original"
           git archive ee287757f9848b419e7ab8a65cc59ba5fa4f7360 | tar -x -C "$RUNNER_TEMP/original"
-          octave --no-gui --quiet --eval "test_SPLIT; benchmark_SPLIT(fullfile(getenv('RUNNER_TEMP'),'original')); demo_exp; assert(all(isfinite(all_res(:))))"
+          octave --no-gui --quiet --eval "setup_SPLIT; test_SPLIT; benchmark_SPLIT(fullfile(getenv('RUNNER_TEMP'),'original')); demo_exp; assert(all(isfinite(all_res(:))))"
 
   matlab:
     runs-on: ubuntu-24.04
@@ -52,7 +52,7 @@ jobs:
         uses: matlab-actions/run-command@v3
         with:
           startup-options: -singleCompThread
-          command: disp(version); test_SPLIT; benchmark_SPLIT(fullfile(getenv('RUNNER_TEMP'),'original')); demo_exp; assert(all(isfinite(all_res(:))))
+          command: disp(version); setup_SPLIT; test_SPLIT; benchmark_SPLIT(fullfile(getenv('RUNNER_TEMP'),'original')); demo_exp; assert(all(isfinite(all_res(:))))
       - name: Fetch pinned public benchmarks
         if: env.REAL_DATA == 'true'
         run: |
@@ -76,6 +76,7 @@ jobs:
         with:
           startup-options: -singleCompThread
           command: >-
+            setup_SPLIT;
             d = getenv('RUNNER_TEMP');
             benchmark_prediction('emotions',d,201:205,500,false,.3,true);
             benchmark_prediction('yeast',d,201:205,500,false,.3,true);

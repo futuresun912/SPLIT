@@ -1,12 +1,12 @@
 function [results,evidence] = benchmark_paper(name,folder,seeds,fractions)
 %BENCHMARK_PAPER Test SPLIT_performance and the paired landmark control.
-% Use caltech, object, mirflickr, nus-scene or nus-scene-native. See COVERAGE.md.
+% Use caltech, object, mirflickr, nus-scene or nus-scene-native. See docs/COVERAGE.md.
 % The second output contains fitted models and predictions for auditing.
 % Request it only for a few splits at a time to conserve memory.
 if nargin<3, seeds = 42521:42525; end
 if nargin<4, fractions = [.1 .2 .3]; end
 if ~any(strcmp(name,{'caltech','object','mirflickr','nus-scene','nus-scene-native'}))
-    error('SPLIT:Dataset','Unknown paper dataset. See COVERAGE.md.');
+    error('SPLIT:Dataset','Unknown paper dataset. See docs/COVERAGE.md.');
 end
 validateattributes(seeds,{'numeric'},{'vector','real','integer','positive','<',2^32,'nonempty'});
 validateattributes(fractions,{'numeric'},{'vector','real','nonempty'});

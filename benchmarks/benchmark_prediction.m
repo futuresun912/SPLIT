@@ -22,7 +22,7 @@ oldPath = path;
 oldState = rng;
 restorePath = onCleanup(@() path(oldPath)); %#ok<NASGU>
 restoreRng = onCleanup(@() rng(oldState)); %#ok<NASGU>
-addpath(fullfile(fileparts(mfilename('fullpath')),'utils'));
+addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))),'utils'));
 if strcmpi(name,'object-test')
     error('SPLIT:Dataset','Reserve object-test for external evaluation.');
 end

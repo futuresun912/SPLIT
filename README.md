@@ -4,29 +4,27 @@ MATLAB code for [Multiplicative Sparse Feature Decomposition for Efficient Multi
 
 SPLIT learns shared latent topics. Its feature and view factors multiply to form a sparse basis, and each task learns its own combination of topics.
 
-[2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Table 3 comparisons](PAPER.md) · [Paper checks](CLAIMS.md) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
-
-[MIRFlickr and NUS-Scene experiments](COVERAGE.md)
+[2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Paper checks](docs/CLAIMS.md) · [Table 3 comparisons](docs/PAPER.md) · [Dataset coverage](docs/COVERAGE.md) · [CI](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml)
 
 ## Quick start
 
-Open the repository root in MATLAB or GNU Octave. The tests and demos generate their own data. No compiled extension is required.
+Open the repository root in MATLAB or GNU Octave. These commands use synthetic data and require no compiled extension.
 
 ```matlab
+setup_SPLIT
 test_SPLIT
 demo_exp            % synthetic classification with train-only standardization
 demo                % synthetic regression with factor visualizations
 benchmark_SPLIT     % fixed iteration timing for both variants
 ```
 
-Run one repository at a time. AGILE and SPLIT share some script names and have different versions of `utils/standardize.m`.
+Run `setup_SPLIT` once per session to use helpers, tests and benchmarks. The public model functions load their own dependencies. Use separate sessions for AGILE and SPLIT because their demos and some helpers share names.
 
 ## Fit the paper model
 
-`X` is a T-by-V cell array. Each row describes one task with V aligned feature matrices. The T column vectors in `Y` can have different lengths across tasks. Keep each view's width consistent. Classification expects labels in {-1,+1}. For regression, use real-valued targets and set `flagRC` to false.
+Use task-by-view cell arrays `Xtrain` and `Xtest`. Each matrix has examples in rows and features in columns. Align the rows across views within a task and keep each view's width fixed. Each `Ytrain{t}` is a column of targets. Set `numK` no higher than the smaller of the task count and total standardized width. Use −1/+1 for classification or real-valued targets with `flagRC=false` for regression.
 
 ```matlab
-addpath('utils')
 opts = struct('lambda1',1,'lambda2',1,'eta',1,'numK',4, ...
     'flagA',false,'flagB',true,'flagRC',true,'flagRho','line', ...
     'balance',true,'nIter',500,'absTol',1e-5,'dbFlag',false);
@@ -36,50 +34,45 @@ opts = struct('lambda1',1,'lambda2',1,'eta',1,'numK',4, ...
 disp(stats.status)
 ```
 
-Use `flagA=false` for SPLIT1 and `flagA=true` for SPLIT2. Keep `flagB=true` for both. Set `shared=true` only when every task has identical feature matrices in the same row order. The solver verifies equality before batching the computations. The example uses balanced line search to prevent increases in the recorded objective. Choose `numK` no larger than the smaller of the task count and the total standardized width. Omitting `balance` keeps the classic update path, which can increase the objective.
+Set `flagA=false` for SPLIT1 or `true` for SPLIT2. Keep `flagB=true` for both. Balanced line search prevents objective increases. Set `shared=true` only when all tasks have identical feature matrices in the same row order.
 
-## Select a SPLIT1 predictor
+## Predict on aligned binary tasks
 
-For aligned binary tasks, [SPLIT_performance](SPLIT_performance.m) chooses one SPLIT1 model from original-coordinate and Gaussian landmark representations. Each fit uses balanced line search. Validation accuracy and AUC determine the retained checkpoint. Use separate 1-by-view cells of raw training, validation and test inputs. Rows of the −1/+1 matrices `Y` and `Yv` align with training and validation samples.
+Supply raw inputs as 1-by-view cell arrays for training (`L`), validation (`V`) and testing (`Xtest`). Shuffle training rows jointly across views and labels. Use one row per example and one column per task in the −1/+1 label matrices `Y` and `Yv`. Keep the test set separate during selection.
 
 ```matlab
 [model,report] = SPLIT_performance(L,Y,V,Yv);
 [labels,scores] = SPLIT_predict(model,Xtest);
-disp(report.trace(report.selected))
 ```
 
-The resulting model stores A, B and H at the selected step. [Paired experiments](PAPER.md) compare this preset with a fixed control and the published Table 3 means. The landmark maps can depend on every original column, even with zeros in A. Use the next option when the cost of acquiring input features matters.
+This SPLIT1 preset selects a checkpoint using validation accuracy and AUC. It compares original coordinates with Gaussian landmark maps. A sparse factor in a landmark map can still depend on every original column.
+
+See the [classifier grid](docs/PREDICTION.md) for `SPLIT_select` and [warm starts and tuning](docs/TUNING.md) for `SPLIT_tune`. Only the optional Optuna search needs Python during fitting.
 
 ## Limit the number of original features
 
-Use [`SPLIT_sparse`](SPLIT_sparse.m) for aligned classification tasks. Here L, V and Xtest are 1-by-view cell arrays of raw inputs. The rows of `Y` and `Yv` contain the −1/+1 labels for training and validation respectively. Keep the test rows separate.
+[`SPLIT_budget`](SPLIT_budget.m) ranks columns on training data, keeps at least one per view and refits SPLIT1 for each requested width. This example tries 60%, 80% and all columns. It selects the smallest width whose validation AUC and accuracy fall by at most 0.005 and 0.002, respectively, relative to the widest refit. For a hard limit, pass a single integer between the view count and the total width.
 
 ```matlab
-addpath('utils')
-opts = struct('maxFeatures',max(1,floor(0.30*sum(cellfun('size',L,2)))));
-[model,report] = SPLIT_sparse(L,Y,V,Yv,opts);
+d = sum(cellfun('size',L,2));
+budgets = max(numel(L),floor([.6 .8 1]*d));
+[model,report] = SPLIT_budget(L,Y,V,Yv,budgets);
+disp(report.budgets(report.selected))
 small = cellfun(@(x,j) x(:,j),Xtest,model.columns,'UniformOutput',false);
 [labels,scores] = SPLIT_predict(model,small,'selected');
-disp(report.final(report.selected).active)
 ```
 
-This example uses at most 30% of the original columns, rounded down with a minimum budget of one. You can also pass all columns to `SPLIT_predict(model,Xtest)`. The [sparse selection guide](TUNING.md#original-feature-budgets) explains which counts and validation scores are protected. The standard classifier search below has no raw feature limit.
+Across [20 paired splits on four datasets](docs/TRADEOFF.md), this rule used **37.1% fewer input columns** on average. Mean test AUC / accuracy was 0.88329 / 0.89896, compared with 0.88354 / 0.89888 for full-width `SPLIT_performance`. The tolerance applies only to validation. Every selected B matrix remained dense.
 
-## Search the full classifier grid
-
-For aligned binary tasks, [SPLIT_select](SPLIT_select.m) uses validation data to choose one model. [SPLIT_predict](SPLIT_predict.m) applies the saved transforms and thresholds. The full search trains 12 candidates and includes optional feature maps, factor balancing and calibration. See the [worked example and solver options](PREDICTION.md).
-
-## Optional tuning
-
-[SPLIT_tune](SPLIT_tune.m) selects a stopping point on the validation set. Keep the balanced solver’s spectral start or compare it with ridge and approximate lasso subspaces. For automatic regularization search, enable Optuna in the [tuning guide](TUNING.md). The default tests, solvers and checkpoint selection run without Python.
+To cap input columns after training and constrain factor support counts, use [`SPLIT_sparse`](docs/TUNING.md#original-feature-budgets).
 
 ## Repository layout
 
-| Location | Purpose |
+| Location | Contents |
 | --- | --- |
-| [SPLIT_train.m](SPLIT_train.m), [SPLIT_test.m](SPLIT_test.m) | Core solver and task-specific prediction |
-| [utils/](utils/) | Scaling, synthetic data and plotting |
-| [eval/](eval/), [split_metrics.m](split_metrics.m) | Task-cell metrics and aligned matrix metrics |
-| [tests/](tests/) | Regression checks behind the public test command |
-| [benchmark_SPLIT.m](benchmark_SPLIT.m), [benchmark_prediction.m](benchmark_prediction.m) | Training time and paired prediction experiments |
-| [benchmark_tuning.m](benchmark_tuning.m) | Compare stopping and initialization on NUS-Object |
+| Root | Solver, prediction and selection APIs, setup, demos and main test |
+| [utils/](utils/) and [eval/](eval/) | Preprocessing, solver helpers and evaluation metrics |
+| [tests/](tests/) | Regression tests and [test instructions](tests/README.md) |
+| [benchmarks/](benchmarks/) | Runtime checks and [paired experiments](benchmarks/benchmark_paper.m) |
+| [scripts/](scripts/) | Optional Optuna bridge and dataset preparation |
+| [docs/](docs/) | [Benchmarks](docs/BENCHMARKS.md), usage guides and experimental protocols |

@@ -7,6 +7,7 @@ function [model,report,reference] = SPLIT_sparse(L,Y,V,Yv,opts)
 % applying the terminal feature limit and any smaller requested budget.
 % model.columns gives one list of original indices per view. Call
 % SPLIT_predict(model,X) or SPLIT_predict(model,Xsmall,'selected').
+restorePath = setup_SPLIT('core'); %#ok<NASGU>
 if nargin<5, opts = struct(); end
 if ~isstruct(opts) || ~isscalar(opts)
     error('tune:Options','Use a scalar options struct.');

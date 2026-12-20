@@ -8,7 +8,7 @@
 % Please type 'help SPLIT_train' or 'help SPLIT_test' under MATLAB prompt for more information.
 
 rng('default')
-addpath('utils');
+setup_SPLIT;
 
 %% Set a designed or random pattern for the weight matrix
 flagRC = false;         % regression for weight recovery
