@@ -2,11 +2,13 @@
 
 MATLAB code for [Multiplicative Sparse Feature Decomposition for Efficient Multi-View Multi-Task Learning](https://doi.org/10.24963/ijcai.2019/486) by Lu Sun, Canh Hao Nguyen and Hiroshi Mamitsuka, IJCAI 2019.
 
-[Original release](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Benchmark results](BENCHMARKS.md)
+SPLIT learns shared latent topics. Its feature and view factors multiply to form a sparse basis, and each task learns its own combination of topics.
+
+[2019 source](https://github.com/futuresun912/SPLIT/tree/ee287757f9848b419e7ab8a65cc59ba5fa4f7360) · [Checks](https://github.com/futuresun912/SPLIT/actions/workflows/solver.yml) · [Prediction guide](PREDICTION.md) · [Benchmarks](BENCHMARKS.md)
 
 ## Quick start
 
-Run from the repository root in MATLAB or GNU Octave.
+Open the repository root in MATLAB or GNU Octave. The tests and demos generate their own data. No compiled extension is required.
 
 ```matlab
 test_SPLIT
@@ -15,9 +17,9 @@ demo                % synthetic regression with factor visualizations
 benchmark_SPLIT     % fixed iteration timing for both variants
 ```
 
-For a paired timing comparison, pass the path of a separate checkout of the original release to `benchmark_SPLIT`. The benchmark verifies early predictions and objectives, uses a warm-up and reports the median of three 40-iteration runs per condition.
+Run one repository at a time. AGILE and SPLIT share some script names and have different versions of `utils/standardize.m`.
 
-## Training with task-specific data
+## Fit the paper model
 
 `X` is a T-by-V cell array. Each row describes one task with V aligned feature matrices. The T column vectors in `Y` can have different lengths across tasks. Keep each view's width consistent. Classification expects labels in {-1,+1}. For regression, use real-valued targets and set `flagRC` to false.
 
@@ -29,61 +31,21 @@ opts = struct('lambda1',1,'lambda2',1,'eta',1,'numK',4, ...
 [Xtrain,Xtest] = standardize(Xtrain,Xtest);
 [theta,stats] = SPLIT_train(Xtrain,Ytrain,opts);
 [labels,scores] = SPLIT_test(Xtest,theta,opts);
+disp(stats.status)
 ```
 
-SPLIT1 uses `flagA=false` (p=1). SPLIT2 uses `flagA=true` (p=2). Both set `flagB=true` (q=2). The release uses the concatenated design divided by V, the factors W = A .* B(viewIndex,:) and theta = W * H, and half the squared residual plus the three penalties. Supply positive regularization coefficients. `flagRho='fix'` accepts `rho_A` or `rho`. Use line search unless the fixed step is known to be safe.
+Use `flagA=false` for SPLIT1 and `flagA=true` for SPLIT2. Keep `flagB=true` for both. Set `shared=true` only when every task has identical feature matrices in the same row order. The solver verifies equality before batching the computations. The default uses the original factor updates.
 
-The default solver retains random initialization and the original sequence of factor updates. It uses a matrix gradient, an exact quadratic remainder for backtracking and cached projections for the loss. Set `shared=true` when all tasks have identical design matrices in the same row order. The solver checks equality before batching the gradient and ridge solves. Keep it off for task-specific designs. `stats.time` is CPU time. `stats.wallTime`, `iterations`, `status`, `backtracks` and `restarts` expose the stopping behavior.
+## Select a classifier
 
-### Optional solver for prediction
+For aligned binary tasks, [SPLIT_select](SPLIT_select.m) uses validation data to choose one model. [SPLIT_predict](SPLIT_predict.m) applies the saved transforms and thresholds. The full search trains 12 candidates and includes optional feature maps, factor balancing and calibration. See the [worked example and solver options](PREDICTION.md).
 
-`balance=true` preserves the model and objective but changes initialization and the optimization path. It starts from the leading left singular vectors of the feature-target cross product and requires K no larger than the number of tasks or features. After the A step it keeps each trial block w fixed while minimizing its two penalties. For a block of view v and topic k,
+## Repository layout
 
-```text
-b = ((lambda1/lambda2) * sum(abs(w).^p))^(1/(p+q))
-a = w/b
-```
-
-A zero block uses a=b=0. This gives the stationarity relation in Eq. (8). After the ridge update, a reciprocal topic scaling reduces the penalties at fixed predictions. Backtracking can grow its trial step and retries without momentum after an objective increase. The problem remains nonconvex. Different initializations or floating point reductions can lead to different solutions. A lower training objective alone does not ensure better predictions.
-
-## Prediction with aligned binary tasks
-
-Use one 1-by-V cell array per partition and samples-by-tasks label matrices. Split examples first and shuffle training rows jointly across views and tasks. Hold out test features and labels until prediction. The selector fits transforms on the labeled training rows and uses validation labels for selection and calibration. Remaining unlabeled examples are unused.
-
-```matlab
-opts = struct('mode','full','seed',201,'nIter',500,'absTol',1e-5);
-[model,report,controls] = SPLIT_select(Xtrain,Ytrain,Xval,Yval,opts);
-[labels,scores] = SPLIT_predict(model,Xtest);
-[auc,accuracy,detail] = split_metrics(Ytest,scores,model.threshold);
-disp(report(model.index))
-save('fitted_split.mat','model')
-```
-
-Save the whole model to retain its preprocessing, offset and decision thresholds. Deployment evaluates the selected predictor once. Training cost grows with the number of candidates.
-
-| Mode | IDs | Candidates |
-| --- | --- | --- |
-| classic | 1–4 | Release updates on standardized features with per-view bias |
-| basic | 1–6 | Adds two balanced fits on the same features |
-| no_rbf | 1–9 | Adds row normalization and signed square roots |
-| full (default) | 1–12 | Also considers Gaussian landmark features |
-
-Set `opts.solver='release'` to compare the entire grid under the original updates. By default IDs 1–4 use those updates and IDs 5–12 use the balanced solver. The table gives the ordered grid with lambda1=1 and q=2. Fractional ranks are rounded and clipped to available dimensions with a minimum of one.
-
-| IDs | Map | p, in order | K | lambda2 | eta |
-| --- | --- | --- | --- | --- | --- |
-| 1–2 | basic | 1, 2 | 4 | 1 | 1 |
-| 3–4 | basic | 1, 2 | 0.7 T | 1000 | 100 |
-| 5–6 | basic | 1, 2 | 0.9 T | 10 | 10 |
-| 7 | bal | 1 | 0.9 T | 10 | 10 |
-| 8–9 | root | 1, 2 | 0.9 T | 1 | 1 |
-| 10 | rbf | 1 | 0.9 T | 10 | 10 |
-| 11–12 | unit | 1, 2 | 0.9 T | 10 | 10 |
-
-- `basic` standardizes columns and adds one bias per view. Other profiles center transformed features and targets, restoring the training target means at prediction.
-- `bal` standardizes columns then normalizes nonzero rows to length 10. `root` takes a signed square root of the raw features before the same normalization.
-- `rbf` and `unit` start from standardized features. Only `unit` normalizes rows before computing distances. Each view uses its first min(256, training size) training rows as landmarks. For squared distance d the feature is exp(-3d / median training-to-landmark squared distance), followed by column standardization. A floor protects zero denominators. These are optional feature maps outside the paper's original input pipeline.
-
-Selection maximizes mean validation AUC plus mean validation binary accuracy, preferring earlier entries on ties. AUC gives ties half credit and omits single-class tasks. If no task has both classes, selection uses accuracy alone. One shared threshold rule is fitted across tasks, with 14 choices in order. They are zero, both signs of 0.1, 0.25, 0.5 and 0.75 times validation score standard deviations (negative first), and 0.2, 0.4, 0.6, 0.8 or 1 times training label means.
-
-`opts.calibration` defaults to `'accuracy'`. Set it to `'none'` for zero or `'macroF1'` for a validation F1 cut after model selection. The report and diagnostic controls keep the original selection criteria. Macro F1 averages positive-class F1 across tasks with an empty denominator scored as zero. Exact match requires every label to be correct for a row. See [BENCHMARKS.md](BENCHMARKS.md) for data sources, reproduction commands and paired results.
+| Location | Purpose |
+| --- | --- |
+| [SPLIT_train.m](SPLIT_train.m), [SPLIT_test.m](SPLIT_test.m) | Core solver and task-specific prediction |
+| [utils/](utils/) | Scaling, synthetic data and plotting |
+| [eval/](eval/), [split_metrics.m](split_metrics.m) | Task-cell metrics and aligned matrix metrics |
+| [tests/](tests/) | Regression checks behind the public test command |
+| [benchmark_SPLIT.m](benchmark_SPLIT.m), [benchmark_prediction.m](benchmark_prediction.m) | Training time and paired prediction experiments |

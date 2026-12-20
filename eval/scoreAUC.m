@@ -1,47 +1,20 @@
 function auc = scoreAUC(category,posterior)
-% auc = scoreAUC(category,posterior)
-%
-% Calculates the area under the ROC for a given set
-% of posterior predictions and labels.  Currently limited to two classes.
-%
-% posterior: n*1 matrix of posterior probabilities for class 1
-% category: n*1 matrix of categories {0,1}
-% auc: Area under the curve
-%
-% Author: Ben Hamner (ben@benhamner.com)
-%
-% Algorithm found in
-% A Simple Generalisation of the Area Under the ROC
-% Curve for Multiple Class Classification Problems
-% David Hand and Robert Till
-% http://www.springerlink.com/content/nn141j42838n7u21/fulltext.pdf
-
-if exist('tiedrank','file')
-    r = tiedrank(posterior);
-else
-    r = tiedrank_metrics(posterior);
+%SCOREAUC Binary ROC AUC for positive labels > 0, NaN for a single class.
+% Scores are ordered from low to high. Tied pairs receive half credit.
+% Based on the rank statistic in the original routine by Ben Hamner.
+metricPairs({posterior},{category});
+positive = category(:) > 0;
+p = nnz(positive);
+q = numel(positive) - p;
+if p == 0 || q == 0
+    auc = NaN;
+    return
 end
-auc = (sum(r(category==1)) - sum(category==1)*(sum(category==1)+1)/2) / ...
-    ( sum(category<1)*sum(category==1));
-
-
-% Compute the ranks of a sample, adjusting for ties.
-function r = tiedrank_metrics(x)
-
-[~,I] = sort(x);
-
-r = 0*x;
-cur_val = x(I(1));
-last_pos = 1;
-
-for i=1:length(I)
-    if cur_val ~= x(I(i))
-        r(I(last_pos:i-1)) = (last_pos+i-1)/2;
-        last_pos = i;
-        cur_val = x(I(i));
-    end
-    if i==length(I)
-        r(I(last_pos:i)) = (last_pos+i)/2;
-    end
+[s,order] = sort(full(posterior(:)));
+last = [find(s(2:end) ~= s(1:end-1)); numel(s)];
+% A positive beats all negatives below its group of equal scores.
+cumulative = cumsum(positive(order));
+pos = diff([0; cumulative(last)]);
+neg = diff([0; last]) - pos;
+auc = sum(pos.*(cumsum(neg) - 0.5*neg))/(p*q);
 end
-

@@ -7,8 +7,10 @@ function [model,report,controls] = SPLIT_select(X,Y,Xval,Yval,opts)
 % opts.solver = 'auto' (default) or 'release' for the same grid using
 % only the classic factor updates, including on the transformed views.
 % opts.calibration = 'accuracy', 'macroF1' or 'none' sets the final cut
-% after model selection. See README.md for the grid and diagnostic controls.
+% after model selection. See PREDICTION.md for the grid and controls.
+% opts.revive=false restores the earlier balanced stopping rule.
 if nargin < 5, opts = struct(); end
+if ~isfield(opts,'revive'), opts.revive = true; end
 if ~isfield(opts,'seed'), opts.seed = 201; end
 if ~isfield(opts,'nIter'), opts.nIter = 500; end
 if ~isfield(opts,'absTol'), opts.absTol = 1e-5; end
@@ -61,7 +63,7 @@ for i = 1:n
     par = struct('lambda1',1,'lambda2',lambda2(i),'eta',eta(i),'numK',K, ...
         'flagA',powers(i)==2,'flagB',true,'flagRho','line','dbFlag',false, ...
         'nIter',opts.nIter,'absTol',opts.absTol,'shared',true, ...
-        'balance',i>=5 && strcmp(opts.solver,'auto'));
+        'balance',i>=5 && strcmp(opts.solver,'auto'),'revive',opts.revive);
     rng(opts.seed,'twister');
     [theta,st] = SPLIT_train(repmat(Z,T,1),targets,par);
     scores = bsxfun(@plus,Dval*theta,offset);
@@ -80,7 +82,7 @@ for i = 1:n
         'validationAUC',auc,'validationAccuracy',acc,'rawAccuracy',acc0, ...
         'threshold',cut,'f1Threshold',cutF1,'iterations',st.iterations, ...
         'status',st.status,'objective',st.Fval(end),'wallTime',st.wallTime, ...
-        'restarts',st.restarts,'backtracks',st.backtracks);
+        'restarts',st.restarts,'backtracks',st.backtracks,'revivals',st.revivals);
 end
 report = [records{:}];
 [~,best] = max(quality);
