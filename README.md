@@ -76,3 +76,21 @@ To cap input columns after training and constrain factor support counts, use [`S
 | [benchmarks/](benchmarks/) | Runtime checks and [paired experiments](benchmarks/benchmark_paper.m) |
 | [scripts/](scripts/) | Optional Optuna bridge and dataset preparation |
 | [docs/](docs/) | [Benchmarks](docs/BENCHMARKS.md), usage guides and experimental protocols |
+
+## Citation
+
+If you use SPLIT in your research, please cite the following paper.
+
+```bibtex
+@inproceedings{ijcai2019p486,
+  author    = {Sun, Lu and Nguyen, Canh Hao and Mamitsuka, Hiroshi},
+  title     = {Multiplicative Sparse Feature Decomposition for Efficient Multi-View Multi-Task Learning},
+  booktitle = {Proceedings of the Twenty-Eighth International Joint Conference on Artificial Intelligence, {IJCAI-19}},
+  editor    = {Kraus, Sarit},
+  publisher = {International Joint Conferences on Artificial Intelligence Organization},
+  year      = {2019},
+  pages     = {3506--3512},
+  doi       = {10.24963/ijcai.2019/486},
+  url       = {https://doi.org/10.24963/ijcai.2019/486}
+}
+```
